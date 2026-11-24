@@ -22,10 +22,12 @@ id author the Magic Chess developers, based on Stockfish 19 by the Stockfish dev
   Stockfish 19's pruning and reduction machinery, Syzygy tablebase support,
   multi-threaded search, Linux and Windows binaries.
 * **A stylistic engine.** A bounded "Talon" layer rewards attacking potential
-  in the evaluation, relieves late-move reductions when a siege is under way,
-  and breaks near-equal root ties toward the move that improves the attack.
-  The result is an engine that sacrifices material for initiative when the
-  position justifies it, and defends properly when it does not.
+  in the evaluation and pays part of a material deficit back when the attack
+  is real. The result is an engine that plays on with a pawn or two less when
+  the initiative justifies it, and defends properly when it does not. The
+  style lives entirely in the evaluation: two search hooks exist but are off
+  by default, because they measured worse than they looked (see
+  [docs/RESULTS.md](docs/RESULTS.md)).
 * **Auditable.** With `TalFactor=0` the engine is search-for-search and
   evaluation-for-evaluation Stockfish 19. CI proves it by building upstream
   Stockfish at tag `sf_19` and comparing bench node counts.
@@ -69,11 +71,11 @@ Stockfish 19's search.
 | Option | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `TalFactor` | 100 | 0-200 | Master gain of the style layer. `0` disables it completely. |
-| `TalAttack` | 100 | 0-200 | Weight of the attacking-potential term. |
-| `TalSacrifice` | 100 | 0-200 | Weight of the material-compensation term. |
-| `TalSiege` | 100 | 0-200 | How strongly a siege relieves late-move reductions. |
-| `TalRoot` | 100 | 0-200 | How strongly near-equal root moves are reordered toward the attack. |
-| `TalWindow` | 12 | 0-50 | Root reordering window in centipawns. |
+| `TalAttack` | 200 | 0-200 | Weight of the attacking-potential term. |
+| `TalSacrifice` | 150 | 0-200 | Weight of the material-compensation term. |
+| `TalSiege` | 0 | 0-200 | Relief of late-move reductions in a siege. Off: measured lift, no measured benefit. |
+| `TalRoot` | 0 | 0-200 | Reordering of near-equal root moves toward the attack. Off, for the same reason. |
+| `TalWindow` | 12 | 0-50 | Root reordering window in centipawns, if `TalRoot` is on. |
 
 All normal Stockfish 19 options (`Threads`, `Hash`, `MultiPV`, `EvalFile`,
 `Skill Level`, `UCI_Chess960`, `SyzygyPath`, ...) are present and unchanged.

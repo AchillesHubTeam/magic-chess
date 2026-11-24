@@ -57,7 +57,7 @@ the layer is alive.
 `eval_bonus` returns exactly `VALUE_ZERO` when `TalFactor` is 0, so the
 evaluation is bit-identical to Stockfish 19 in that configuration.
 
-### 2. Late-move reductions — `src/search.cpp:802` and `:1384`
+### 2. Late-move reductions — `src/search.cpp:802` and `:1384` (off by default)
 
 When a node is entered, the engine records whether the side to move is running
 a siege (two or more attackers of the enemy king, or one attacker plus the
@@ -68,11 +68,14 @@ if (ss->talSiege && !capture && !givesCheck)
     r -= 720 * MagicChess::knobs().siege * MagicChess::knobs().factor / 10000;
 ```
 
-i.e. about 0.7 plies less reduction at the default settings. Attacking moves
-are searched deeper, which is where a sacrifice is proven or refuted. The term
-is multiplied by `TalFactor`, so it vanishes when the layer is disabled.
+i.e. about 0.7 plies less reduction at `TalSiege=100`. Attacking moves are
+searched deeper, which is where a sacrifice is proven or refuted. The term is
+multiplied by `TalFactor`, so it vanishes when the layer is disabled.
 
-### 3. Root tie-break — `src/search.cpp:632`
+`TalSiege` defaults to 0, because the hook changed no move in 104 measured
+games while adding per-node work. Setting it above 0 re-enables it.
+
+### 3. Root tie-break — `src/search.cpp:632` (off by default)
 
 After the iterative deepening loop finishes, the engine may reorder the root
 move list. A move is eligible only if it is within `TalWindow` centipawns of
@@ -81,8 +84,9 @@ decisive nor tablebase-derived. Among eligible moves, the one with the highest
 post-move attacking score is rotated to the front.
 
 This can only choose among moves the search already rates as equal, which is
-why it changes the *character* of play without weakening the *result* of the
-search.
+why it was expected to change the *character* of play without weakening the
+*result* of the search. Measurement disagreed: the configuration that used it
+scored below the plain evaluation term, so `TalRoot` defaults to 0.
 
 ### 4. Option plumbing — `src/engine.cpp:145`
 

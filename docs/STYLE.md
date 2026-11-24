@@ -101,10 +101,17 @@ The defence term is scaled by 3/4 rather than 1 so the engine leans toward
 attack without becoming reckless: a slightly weaker attack on our own king is
 a risk to be weighed, not a veto.
 
-## 5. Search cooperation
+## 5. Search hooks (off by default)
 
-An evaluation term alone changes what the engine *likes*. Two search changes
-change what it *plays*.
+Two search changes were built to turn preference into play. Both are still in
+the engine and both are **disabled by default**, because a 52-opening match at
+15000 nodes showed they cost more than they bought (see
+[RESULTS.md](RESULTS.md)): the siege relief changed no move at all in 104 games
+at `TalSiege=50`, and the root tie-break scored worse than the plain evaluation
+term. The shipped style is therefore an evaluation style, not a search trick.
+
+The hooks remain available for experiments, and they are described here so the
+code and the documentation agree.
 
 **Siege relief (late-move reductions).** A position is a *siege* when the side
 to move attacks the enemy king with at least two pieces, or with one piece
@@ -142,10 +149,10 @@ search already considers equally good.
 | option | default | what it does |
 | --- | --- | --- |
 | `TalFactor` | 100 | master gain; 0 turns the layer off |
-| `TalAttack` | 100 | scales the attacking term and the defence term |
-| `TalSacrifice` | 100 | scales the material-compensation term |
-| `TalSiege` | 100 | scales the late-move-reduction relief |
-| `TalRoot` | 100 | scales the root tie-break gain |
+| `TalAttack` | 200 | scales the attacking term and the defence term |
+| `TalSacrifice` | 150 | scales the material-compensation term |
+| `TalSiege` | 0 | scales the late-move-reduction relief (off by default) |
+| `TalRoot` | 0 | scales the root tie-break gain (off by default) |
 | `TalWindow` | 12 | root tie-break window in centipawns |
 
 All values are integers in 0-200 except `TalWindow` (0-50). Every option is

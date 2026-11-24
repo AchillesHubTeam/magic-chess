@@ -187,11 +187,17 @@ void register_options(OptionsMap& options) {
         return std::optional<std::string>{};
     };
 
+    // Defaults measured, not guessed. A 52-opening match at 15000 nodes
+    // showed that the evaluation term is what changes the play, while the two
+    // search hooks cost more than they bought: TalSiege=50 changed no move in
+    // 104 games at all, and the root tie-break scored worse than the plain
+    // evaluation term. They stay available for experiments, but they are off
+    // by default so the style the engine ships is an evaluation style.
     options.add("TalFactor", Option(100, 0, 200, sync));
-    options.add("TalAttack", Option(100, 0, 200, sync));
-    options.add("TalSacrifice", Option(100, 0, 200, sync));
-    options.add("TalSiege", Option(100, 0, 200, sync));
-    options.add("TalRoot", Option(100, 0, 200, sync));
+    options.add("TalAttack", Option(200, 0, 200, sync));
+    options.add("TalSacrifice", Option(150, 0, 200, sync));
+    options.add("TalSiege", Option(0, 0, 200, sync));
+    options.add("TalRoot", Option(0, 0, 200, sync));
     options.add("TalWindow", Option(12, 0, 50, sync));
 }
 
