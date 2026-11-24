@@ -1,0 +1,98 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - ".github/workflows/bench.yml"
+
+permissions:
+  contents: read
+
+env:
+  NET_NAME: nn-1a298aa575a0.nnue
+
+jobs:
+  bench:
+    name: throughput-and-memory
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Build
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Install time
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends time
+
+      - name: Measure node rate at 1, 2, 4 and 8 threads
+        run: |
+          set -eu
+          echo "| threads | nodes | seconds | nodes/second | speed-up | efficiency | max RSS (MiB) |" > bench.md
+          echo "| --- | --- | --- | --- | --- | --- | --- |" >> bench.md
+          base=""
+          for t in 1 2 4 8; do
+            /usr/bin/time -v -o time-$t.txt src/magic-chess bench 32 "$t" 13 > out-$t.txt 2>&1 || true
+            nodes=$(sed -n "s/^Nodes searched  : //p" out-$t.txt)
+            nps=$(sed -n "s/^Nodes\/second    : //p" out-$t.txt)
+            rss=$(sed -n "s/.*Maximum resident set size (kbytes): //p" time-$t.txt)
+            secs=$(python3 -c "print(round($nodes / $nps, 3))")
+            rss_mib=$(python3 -c "print(round($rss / 1024, 1))")
+            if [ -z "$base" ]; then base=$nps; fi
+            speedup=$(python3 -c "print(round($nps / $base, 2))")
+            eff=$(python3 -c "print(round(100 * ($nps / $base) / $t, 1))")
+            echo "| $t | $nodes | $secs | $nps | ${speedup}x | ${eff}% | $rss_mib |" >> bench.md
+          done
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Measure the cost of the style layer
+        run: |
+          set -eu
+          echo "" >> bench.md
+          echo "| configuration | nodes | nodes/second |" >> bench.md
+          echo "| --- | --- | --- |" >> bench.md
+          for t in 100 0; do
+            printf "setoption name TalFactor value %s\nbench 32 1 13\nquit\n" "$t" > cmd-$t.txt
+            src/magic-chess < cmd-$t.txt > out-tal-$t.txt 2>&1
+            nodes=$(sed -n "s/^Nodes searched  : //p" out-tal-$t.txt)
+            nps=$(sed -n "s/^Nodes\/second    : //p" out-tal-$t.txt)
+            echo "| TalFactor=$t | $nodes | $nps |" >> bench.md
+          done
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report the binary size
+        run: |
+          {
+            echo ""
+            echo "Binary size: $(stat -c %s src/magic-chess) bytes"
+            echo ""
+            echo "The executable embeds the 98511183-byte network."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the measurements
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: |
+            bench.md
+            out-*.txt
+            time-*.txt
+          if-no-files-found: error
