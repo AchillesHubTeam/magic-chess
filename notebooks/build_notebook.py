@@ -199,5 +199,6 @@ code(CELL_REPORT)
 md(CELL_MD)
 md(MD_CAVEATS)
 
-Path("notebooks/kaggle-benchmark.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+with open("notebooks/kaggle-benchmark.ipynb", "w", encoding="utf-8", newline="\n") as handle:
+    handle.write(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
 print("cells:", len(nb["cells"]))
