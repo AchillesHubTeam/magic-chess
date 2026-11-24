@@ -117,6 +117,12 @@ sources. The workflows check, among other things:
 See [docs/TESTING.md](docs/TESTING.md) and
 [docs/ELO_TESTING.md](docs/ELO_TESTING.md).
 
+If you would rather check the Elo claim yourself than read it here, run
+[notebooks/kaggle-benchmark.ipynb](notebooks/kaggle-benchmark.ipynb) on Kaggle:
+it downloads the release, builds Stockfish 19 from upstream source next to it,
+referees the match with cutechess-cli, and writes the PGN and the report.
+[notebooks/README.md](notebooks/README.md) explains what it proves.
+
 ## Repository layout
 
 ```
@@ -124,6 +130,7 @@ src/            the engine (Stockfish 19 layout, plus src/magic/)
 src/magic/      the Tal style layer: tal.h, tal.cpp
 tests/          UCI test harness, perft and mate suites, regression data
 scripts/        network fetch/verify, match runner, style metrics, UCI driver
+notebooks/      the Kaggle benchmark notebook and the mcbench.py module behind it
 docs/           architecture, style, build, testing, provenance, research
 .github/        the CI and match workflows
 ```

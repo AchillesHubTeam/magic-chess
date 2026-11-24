@@ -10,7 +10,8 @@ Everything this module does is public and pinned:
 * the NNUE network is verified against its SHA-256 before either build;
 * both engines must reproduce the *same* bench node count with TalFactor=0,
   which is checked on the machine that plays the match;
-* the referee is the official cutechess-cli 1.3.1 release tarball;
+* the referee is the official cutechess-cli 1.3.1 release AppImage, which
+  bundles its own Qt and ICU libraries;
 * openings come from official-stockfish/books (the fishtest book), not from
   this project, so the opening bias cannot be chosen by the author;
 * every game is played from the same position with both colours and exactly
