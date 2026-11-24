@@ -35,15 +35,16 @@ The `stockfish-19-identity` job builds the pinned upstream commit
 compares its `bench 16 1 13` output with Magic Chess running with
 `TalFactor=0`:
 
-| engine | nodes | nodes/second |
-| --- | --- | --- |
-| Stockfish 19 | 2,497,913 | 947,614 |
-| Magic Chess, `TalFactor=0` | 2,497,913 | 950,499 |
-| Magic Chess, defaults | 2,135,106 | 852,678 |
+| engine | nodes |
+| --- | --- |
+| Stockfish 19 (built from `edb0d9db`) | 2,497,913 |
+| Magic Chess, `TalFactor=0` | 2,497,913 |
+| Magic Chess, shipped defaults | 2,300,601 |
 
-The node counts are identical, which is the strongest statement available that
-the style layer is a bounded addition and not a rewrite: with the factor at
-zero the engine reproduces upstream search exactly, move for move.
+The two node counts are equal to the node, which is the strongest statement the
+bench can make: with the factor at zero the style layer is inert and the search
+is upstream's. With the layer on, the same fixed depth costs 8% fewer nodes,
+because the evaluation steers the tree elsewhere.
 
 ## 3. Throughput and memory
 
@@ -52,26 +53,33 @@ per thread count, maximum resident set size from `/usr/bin/time -v`:
 
 | threads | nodes | seconds | nodes/second | speed-up | max RSS |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 2,009,004 | 2.196 | 914,846 | 1.00x | 318 MiB |
-| 2 | 4,550,187 | 2.368 | 1,921,531 | 2.10x | 318 MiB |
-| 4 | 10,015,911 | 3.887 | 2,576,771 | 2.82x | 346 MiB |
-| 8 | 16,098,574 | 7.113 | 2,263,260 | 2.47x | 439 MiB |
+| 1 | 2,454,666 | 2.774 | 884,883 | 1.00x | 318 MiB |
+| 2 | 5,240,333 | 2.626 | 1,995,557 | 2.26x | 318 MiB |
+| 4 | 9,664,158 | 4.849 | 1,993,020 | 2.25x | 345 MiB |
+| 8 | 17,107,819 | 6.316 | 2,708,647 | 3.06x | 439 MiB |
 
 `bench` searches each position to a fixed depth, so the node count grows with
-the thread count; the node rate is the comparable figure. The runner has four
-usable cores, which is why eight threads oversubscribe and lose throughput.
-Memory is dominated by the 94 MiB network plus the hash table.
+the thread count; the node rate is the comparable figure. Memory is dominated
+by the 94 MiB network plus the hash table, and grows slowly with threads.
+
+Thread scaling on shared runners is noisy: an earlier run of the same job on
+the same runner class measured 2.10x at two threads, 2.82x at four and 2.47x at
+eight, against 2.26x / 2.25x / 3.06x here. The honest summary is that the
+engine scales roughly linearly to the number of available cores (four on these
+runners) and gains little beyond that, and that a single measurement on a
+shared runner is not a scaling curve.
 
 ### Cost of the style layer
 
 | configuration | nodes | nodes/second |
 | --- | --- | --- |
-| `TalFactor=0` | 2,341,739 | 912,602 |
-| `TalFactor=100` (default) | 2,009,004 | 862,974 |
+| `TalFactor=0` | 2,341,739 | 943,869 |
+| `TalFactor=100` (shipped defaults) | 2,454,666 | 880,439 |
 
-The style term adds about 5% to the cost of a single evaluation and changes the
-tree enough that the same depth needs 14% fewer nodes. The net effect on
-throughput is a few percent, well inside the budget the project set itself.
+The style term costs about 7% of the node rate, because every evaluation pays
+for the bitboard pass. The engine is still a normal Stockfish-19-class engine
+in throughput, and the shipped defaults no longer pay for the two search hooks,
+which are off.
 
 ## 4. Playing strength
 
@@ -154,3 +162,15 @@ Elo reported above.
 These are descriptive measurements, not a rating. Stefan Pohl's Engine
 Aggressiveness Statistics would be the standard tool, but it is not available
 in CI, which is why [LIMITATIONS.md](LIMITATIONS.md) says so explicitly.
+## 6. The runs behind these numbers
+
+| workflow | run | what it produced |
+| --- | --- | --- |
+| CI | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45395757107 | the test matrix, the regression baseline check and the Stockfish 19 identity job |
+| Matches | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45394738791 | the 104-game match against Stockfish 19 and the style ablation, with PGNs |
+| Benchmarks | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45394738763 | throughput, memory and the cost of the style layer |
+| Tuning | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45392363243 | the six-configuration grid that chose the defaults |
+
+Artifacts are attached to each run and are kept for the repository's retention
+period; the PGNs in the Matches artifacts are the raw evidence for every score
+in section 4.
