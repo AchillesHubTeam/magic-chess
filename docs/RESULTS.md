@@ -47,6 +47,12 @@ is upstream's. With the layer on, the same fixed depth explores a different
 tree: 8% fewer nodes with the style of the first release, 8% more with the
 shipped one, because a different evaluation means different pruning decisions.
 
+The zero-factor number is reproducible on any compiler; the default-configuration
+number is not quite. The style layer evaluates in floating point, so a different
+compiler can round differently, flip a pruning decision, and move the node count
+(a GCC 15 build measures 2,513,199 for the same tree). That is why the CI gate
+compares TalFactor=0, where bit-identical output is the property being claimed.
+
 ## 3. Throughput and memory
 
 `bench 32 <threads> 13` on a standard `ubuntu-latest` runner, one measurement
