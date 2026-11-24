@@ -4,8 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: "Rounds (each round is two games, one per colour)"
-        default: "100"
+        description: "Rounds (each round is two games, one per colour, max 52)"
+        default: "52"
       nodes:
         description: "Nodes per move"
         default: "15000"
@@ -66,7 +66,7 @@ jobs:
             --b-cmd sf19/src/stockfish --b-name "Stockfish 19" \
             --b-opt Threads=1 --b-opt Hash=64 \
             --nodes "${{ github.event.inputs.nodes || 15000 }}" \
-            --rounds "${{ github.event.inputs.rounds || 100 }}" \
+            --rounds "${{ github.event.inputs.rounds || 52 }}" \
             --concurrency 2 --seed 20260101 \
             --pgn match-vs-sf19.pgn --json match-vs-sf19.json
 
@@ -151,7 +151,7 @@ jobs:
             --b-cmd src/magic-chess --b-name "Magic Chess (TalFactor=0)" \
             --b-opt Threads=1 --b-opt Hash=64 --b-opt TalFactor=0 \
             --nodes "${{ github.event.inputs.nodes || 15000 }}" \
-            --rounds "${{ github.event.inputs.rounds || 100 }}" \
+            --rounds "${{ github.event.inputs.rounds || 52 }}" \
             --concurrency 2 --seed 20260102 \
             --pgn match-ablation.pgn --json match-ablation.json
 

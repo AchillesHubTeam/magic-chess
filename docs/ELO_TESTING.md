@@ -25,9 +25,13 @@ into real middlegame play.
 
 ## Method
 
-* **Openings.** Twelve short mainline openings, each played from both sides,
-  so colour advantage is cancelled. Every round is therefore a pair of games.
-* **Pairing.** Round *i* uses opening *i mod 12*, white and black swapped.
+* **Openings.** 52 short mainline openings, each played from both sides, so
+  colour advantage is cancelled. Every round is therefore a pair of games, and
+  no position is ever played twice: at a fixed node budget a repeated
+  position would replay the same game and turn the confidence interval into
+  fiction. `scripts/match.py` enforces that (it refuses `--rounds` larger than
+  the number of openings), and every opening line is validated by python-chess.
+* **Pairing.** Round *i* uses opening *i*, white and black swapped.
 * **Engine settings.** `Threads=1`, `Hash=64` for both sides unless stated, so
   the comparison is about search and evaluation, not memory or parallelism.
 * **Adjudication.** Games are played to a real terminal position: mate,
@@ -114,8 +118,8 @@ reported results use nodes.
 
 * A confidence interval that contains zero means the match did not resolve a
   difference at that game count; it does not mean the engines are equal.
-* 200 games at a 15000-node budget resolve differences of roughly 40 Elo and
-  larger; smaller effects need more games.
+* 104 games (the full opening set) resolve differences of roughly 65 Elo and
+  larger; smaller effects need more games or a larger opening set.
 * The measured numbers, with their dates and the commit they refer to, are in
   the workflow artifacts and in the top-level report; this document describes
   the method, not the outcome.

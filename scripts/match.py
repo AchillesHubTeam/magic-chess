@@ -26,22 +26,63 @@ import chess.pgn
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ucilib  # noqa: E402
 
-# A small, balanced set of mainlines. Playing from real openings avoids the
-# opening-book randomness that makes engine matches hard to reproduce.
+# A balanced set of mainlines, each played once from each side. Playing from a
+# real opening avoids the opening-book randomness that makes engine matches
+# hard to reproduce. Every line is validated by python-chess in CI, and the
+# set is long enough that a normal match never repeats a position.
 OPENINGS = [
-    ("Ruy Lopez", ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5"]),
-    ("Italian", ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5"]),
-    ("Sicilian Najdorf",
-     ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"]),
-    ("Kings Indian", ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6"]),
-    ("French", ["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "g8f6"]),
-    ("Caro-Kann", ["e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5"]),
-    ("Queens Gambit", ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"]),
-    ("Slav", ["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6"]),
-    ("English", ["c2c4", "e7e5", "b1c3", "g8f6", "g2g3", "d7d5"]),
-    ("Reti", ["g1f3", "d7d5", "c2c4", "e7e6", "g2g3", "g8f6"]),
-    ("Dutch", ["d2d4", "f7f5", "g2g3", "g8f6", "f1g2", "e7e6"]),
-    ("Nimzo-Indian", ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4"]),
+    ("Ruy Lopez, Morphy", ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"]),
+    ("Ruy Lopez, Berlin", ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "g8f6"]),
+    ("Ruy Lopez, Closed", ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1", "f8e7"]),
+    ("Italian, Giuoco Piano", ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6"]),
+    ("Two Knights", ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "c6a5"]),
+    ("Scotch", ["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "f8c5"]),
+    ("Petrov", ["e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f3", "f6e4"]),
+    ("Philidor", ["e2e4", "e7e5", "g1f3", "d7d6", "d2d4", "g8f6"]),
+    ("Four Knights", ["e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1b5", "f8b4"]),
+    ("Vienna", ["e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "d7d5", "f4e5", "f6e4"]),
+    ("King's Gambit", ["e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "g7g5", "h2h4", "g5g4"]),
+    ("Sicilian, Najdorf", ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"]),
+    ("Sicilian, Dragon", ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "g7g6", "c1e3", "f8g7"]),
+    ("Sicilian, Scheveningen", ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "e7e6"]),
+    ("Sicilian, Sveshnikov", ["e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "e7e5"]),
+    ("Sicilian, Classical", ["e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "d7d6", "c1g5"]),
+    ("Sicilian, Alapin", ["e2e4", "c7c5", "c2c3", "g8f6", "e4e5", "f6d5", "d2d4"]),
+    ("Sicilian, Taimanov", ["e2e4", "c7c5", "g1f3", "e7e6", "d2d4", "c5d4", "f3d4", "b8c6"]),
+    ("French, Winawer", ["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "f8b4", "e4e5", "c7c5"]),
+    ("French, Classical", ["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "g8f6", "c1g5", "f8e7"]),
+    ("French, Tarrasch", ["e2e4", "e7e6", "d2d4", "d7d5", "b1d2", "g8f6", "e4e5", "f6d7"]),
+    ("Caro-Kann, Classical", ["e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5", "e4g3", "f5g6"]),
+    ("Caro-Kann, Advance", ["e2e4", "c7c6", "d2d4", "d7d5", "e4e5", "c8f5", "g1f3", "e7e6"]),
+    ("Caro-Kann, Exchange", ["e2e4", "c7c6", "d2d4", "d7d5", "e4d5", "c6d5", "c2c4", "g8f6"]),
+    ("Scandinavian", ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6"]),
+    ("Alekhine", ["e2e4", "g8f6", "e4e5", "f6d5", "d2d4", "d7d6", "g1f3", "d6e5", "f3e5"]),
+    ("Pirc", ["e2e4", "d7d6", "d2d4", "g8f6", "b1c3", "g7g6", "g1f3", "f8g7", "f1e2", "e8g8"]),
+    ("Modern", ["e2e4", "g7g6", "d2d4", "f8g7", "b1c3", "d7d6", "f2f4", "c7c6"]),
+    ("Kings Indian, Classical", ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6", "g1f3", "e8g8", "f1e2", "e7e5"]),
+    ("Kings Indian, Samisch", ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6", "f2f3", "e8g8"]),
+    ("Kings Indian, Four Pawns", ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6", "f2f4"]),
+    ("Grunfeld, Exchange", ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "d7d5", "c4d5", "f6d5", "e2e4", "d5c3", "b2c3", "f8g7"]),
+    ("Nimzo-Indian, Rubinstein", ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8"]),
+    ("Nimzo-Indian, Classical", ["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "d1c2", "e8g8"]),
+    ("Queens Indian", ["d2d4", "g8f6", "c2c4", "e7e6", "g1f3", "b7b6", "g2g3", "c8b7", "f1g2", "f8e7"]),
+    ("Benoni", ["d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "e7e6", "b1c3", "e6d5", "c4d5", "d7d6"]),
+    ("Benko Gambit", ["d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "b7b5", "c4b5", "a7a6"]),
+    ("Dutch, Leningrad", ["d2d4", "f7f5", "g2g3", "g8f6", "f1g2", "g7g6", "g1f3", "f8g7"]),
+    ("Dutch, Classical", ["d2d4", "f7f5", "c2c4", "g8f6", "b1c3", "e7e6", "g1f3", "d7d5"]),
+    ("Queens Gambit Declined", ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7", "e2e3", "e8g8"]),
+    ("Queens Gambit Accepted", ["d2d4", "d7d5", "c2c4", "d5c4", "g1f3", "g8f6", "e2e3", "e7e6", "f1c4", "c7c5"]),
+    ("Slav", ["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "d5c4", "a2a4", "c8f5"]),
+    ("Semi-Slav, Meran", ["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6", "e2e3", "b8d7", "f1d3", "d5c4", "d3c4", "b7b5"]),
+    ("Catalan", ["d2d4", "g8f6", "c2c4", "e7e6", "g2g3", "d7d5", "f1g2", "f8e7", "g1f3", "e8g8"]),
+    ("London", ["d2d4", "g8f6", "g1f3", "g7g6", "c1f4", "f8g7", "e2e3", "d7d6"]),
+    ("English, Symmetrical", ["c2c4", "c7c5", "g1f3", "g8f6", "b1c3", "b8c6", "g2g3", "g7g6", "f1g2", "f8g7"]),
+    ("English, Reversed Sicilian", ["c2c4", "e7e5", "b1c3", "g8f6", "g2g3", "d7d5", "c4d5", "f6d5", "f1g2", "d5b6"]),
+    ("Reti", ["g1f3", "d7d5", "c2c4", "e7e6", "g2g3", "g8f6", "f1g2", "f8e7", "e1g1", "e8g8"]),
+    ("Kings Indian Attack", ["g1f3", "d7d5", "g2g3", "g8f6", "f1g2", "c7c5", "e1g1", "b8c6", "d2d3", "e7e6"]),
+    ("Trompowsky", ["d2d4", "g8f6", "c1g5", "e7e6", "e2e4", "h7h6", "g5f6", "d8f6"]),
+    ("Chigorin", ["d2d4", "d7d5", "c2c4", "b8c6", "g1f3", "c8g4"]),
+    ("Bird", ["f2f4", "d7d5", "g1f3", "g7g6", "e2e3", "f8g7"]),
 ]
 
 
@@ -71,7 +112,7 @@ def elo_from_score(score, games):
     se = math.sqrt(max(p * (1 - p), 1e-12) / games)
     lo = min(max(p - 1.96 * se, 1e-6), 1 - 1e-6)
     hi = min(max(p + 1.96 * se, 1e-6), 1 - 1e-6)
-    return elo, -400.0 * math.log10(1.0 / hi - 1.0), -400.0 * math.log10(1.0 / lo - 1.0)
+    return elo, -400.0 * math.log10(1.0 / lo - 1.0), -400.0 * math.log10(1.0 / hi - 1.0)
 
 
 def play_game(engines, game, budget, go_kind, amount, max_moves, pgn_path):
@@ -151,6 +192,15 @@ def main():
     ap.add_argument("--json", default="match.json")
     ap.add_argument("--log", default=None)
     args = ap.parse_args()
+
+    # Two games from the same position are not two independent samples: at a
+    # fixed node budget they are the same game, so a repeat would silently
+    # shrink the real sample size and make the confidence interval a lie.
+    if args.rounds > len(OPENINGS):
+        raise SystemExit(
+          "--rounds is limited to %d here, one round per opening: repeating a "
+          "position would replay the same game and invalidate the statistics"
+          % len(OPENINGS))
 
     if args.nodes:
         go_kind, amount = "nodes", args.nodes

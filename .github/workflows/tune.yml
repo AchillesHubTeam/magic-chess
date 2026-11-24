@@ -1,0 +1,93 @@
+# Plays the same set of positions with several style configurations, so the
+# effect of each mechanism on strength and on playing style can be compared
+# under identical conditions. This is the experiment that chose the defaults.
+name: Tuning
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NET_NAME: nn-1a298aa575a0.nnue
+  SF19_COMMIT: edb0d9db6731067ec50ce619ff372b463bc4dd5d
+
+jobs:
+  tune:
+    name: style-configurations
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install python-chess (test-only dependency)
+        run: python -m pip install --quiet chess
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Build Magic Chess
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Build the reference Stockfish 19
+        run: |
+          set -eu
+          git clone --quiet --depth 1 --branch sf_19 https://github.com/official-stockfish/Stockfish.git sf19
+          test "$(git -C sf19 rev-parse HEAD)" = "$SF19_COMMIT"
+          cp "src/$NET_NAME" "sf19/src/$NET_NAME"
+          make -C sf19/src -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Play every configuration against Stockfish 19
+        run: |
+          set -eu
+          configs=(
+            "tal0|TalFactor=0"
+            "default|TalFactor=100"
+            "eval|TalSiege=0 TalRoot=0"
+            "eval-strong|TalSiege=0 TalRoot=0 TalAttack=200 TalSacrifice=150"
+            "eval-siege|TalRoot=0 TalAttack=150"
+            "eval-root|TalSiege=0 TalAttack=150 TalWindow=30"
+          )
+          for entry in "${configs[@]}"; do
+            name="${entry%%|*}"
+            opts="${entry#*|}"
+            set -- $opts
+            aopts=()
+            for o in "$@"; do aopts+=(--a-opt "$o"); done
+            echo "=== $name: ${opts:-defaults} ==="
+            python3 scripts/match.py \
+              --a-cmd src/magic-chess --a-name "$name" --a-opt Threads=1 --a-opt Hash=64 "${aopts[@]}" \
+              --b-cmd sf19/src/stockfish --b-name "Stockfish 19" --b-opt Threads=1 --b-opt Hash=64 \
+              --nodes 8000 --rounds 52 --concurrency 2 --seed 20260101 \
+              --pgn "match-$name.pgn" --json "match-$name.json"
+            python3 scripts/style_metrics.py "match-$name.pgn" --json-out "style-$name.json" > "style-$name.txt" || true
+          done
+
+      - name: Summarise
+        run: |
+          python3 scripts/summarise_tuning.py match-*.json style-*.json | tee summary.md
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the experiment
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuning
+          path: |
+            match-*.json
+            match-*.pgn
+            style-*.json
+            style-*.txt
+            summary.md
+          if-no-files-found: error
