@@ -46,9 +46,11 @@ jobs:
           key: nnue-nn-1a298aa575a0
 
       - name: Run notebooks/mcbench.py
+        env:
+          PYTHONUNBUFFERED: "1"
         run: |
           set -euo pipefail
-          python notebooks/mcbench.py ${{ inputs.mcbench_args }} --work "$WORK" 2>&1 | tee smoke.log
+          timeout --signal=INT 2400 python -u notebooks/mcbench.py ${{ inputs.mcbench_args }} --work "$WORK" 2>&1 | tee smoke.log
 
       - name: Show the games
         if: always()
