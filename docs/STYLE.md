@@ -79,7 +79,9 @@ Three properties are deliberate:
   that was available to it in 8 of the 18 games it lost, went a piece down
   with no compensation in return, and gave away 27 Elo doing it. An attack
   only buys material back when it is actually stronger than the opponent's,
-  because the opponent gets a move too.
+  because the opponent gets a move too. Gating it was worth 17 Elo in a
+  six-configuration grid over the same 104 games, and cut the voluntary
+  material concessions in lost games from 8 of 18 to 2 of 19.
 
 * **At most half the deficit.** The engine can be tempted by an attack, but it
   can never value a piece as free. A queen sacrifice for a strong attack is

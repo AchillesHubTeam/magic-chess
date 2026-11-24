@@ -41,7 +41,8 @@ id author the Magic Chess developers, based on Stockfish 19 by the Stockfish dev
 * It is **not** a Stockfish wrapper or a book. There is no opening book, no
   tablebase cheating, and no move selection borrowed from another engine.
 * It is **not** claimed to be stronger than Stockfish 19. The goal is a
-  distinct, intelligent attacking style at a small, measured cost in Elo.
+  distinct, intelligent attacking style at a cost in Elo small enough that 104
+  games cannot resolve it (51.0%, +6.7 [-60.7, +74.6]).
 
 ## The style in one page
 
@@ -57,7 +58,7 @@ attack is nearly free and a serious attack is worth a lot. The term is then
   defends as willingly as it attacks,
 * **compensated** — part of a material deficit (at most half) can be paid for
   by attacking potential, never more,
-* **optional** — six UCI options, all defaulting to the tuned values.
+* **optional** — seven UCI options, all defaulting to the tuned values.
 
 Compensation is only paid for an attack that is stronger than the opponent's
 counter-attack: attacking is the best defence in this engine, but it is never

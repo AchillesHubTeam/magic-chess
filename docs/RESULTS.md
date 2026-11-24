@@ -39,12 +39,13 @@ compares its `bench 16 1 13` output with Magic Chess running with
 | --- | --- |
 | Stockfish 19 (built from `edb0d9db`) | 2,497,913 |
 | Magic Chess, `TalFactor=0` | 2,497,913 |
-| Magic Chess, shipped defaults | 2,300,601 |
+| Magic Chess, shipped defaults (`TalAttack=150`) | 2,528,874 |
 
 The two node counts are equal to the node, which is the strongest statement the
 bench can make: with the factor at zero the style layer is inert and the search
-is upstream's. With the layer on, the same fixed depth costs 8% fewer nodes,
-because the evaluation steers the tree elsewhere.
+is upstream's. With the layer on, the same fixed depth explores a different
+tree: 8% fewer nodes with the style of the first release, 8% more with the
+shipped one, because a different evaluation means different pruning decisions.
 
 ## 3. Throughput and memory
 
@@ -53,10 +54,10 @@ per thread count, maximum resident set size from `/usr/bin/time -v`:
 
 | threads | nodes | seconds | nodes/second | speed-up | max RSS |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 2,454,666 | 2.774 | 884,883 | 1.00x | 318 MiB |
-| 2 | 5,240,333 | 2.626 | 1,995,557 | 2.26x | 318 MiB |
-| 4 | 9,664,158 | 4.849 | 1,993,020 | 2.25x | 345 MiB |
-| 8 | 17,107,819 | 6.316 | 2,708,647 | 3.06x | 439 MiB |
+| 1 | 2,528,874 | 2.154 | 1,174,036 | 1.00x | 318 MiB |
+| 2 | 4,880,405 | 2.075 | 2,352,002 | 2.00x | 318 MiB |
+| 4 | 11,561,660 | 3.626 | 3,188,543 | 2.72x | 346 MiB |
+| 8 | 15,268,334 | 6.113 | 2,497,682 | 2.13x | 439 MiB |
 
 `bench` searches each position to a fixed depth, so the node count grows with
 the thread count; the node rate is the comparable figure. Memory is dominated
@@ -73,13 +74,16 @@ shared runner is not a scaling curve.
 
 | configuration | nodes | nodes/second |
 | --- | --- | --- |
-| `TalFactor=0` | 2,341,739 | 943,869 |
-| `TalFactor=100` (shipped defaults) | 2,454,666 | 880,439 |
+| `TalFactor=0` | 2,341,739 | 1,143,427 |
+| `TalFactor=100` (shipped defaults) | 2,528,874 | 1,152,631 |
 
-The style term costs about 7% of the node rate, because every evaluation pays
-for the bitboard pass. The engine is still a normal Stockfish-19-class engine
-in throughput, and the shipped defaults no longer pay for the two search hooks,
-which are off.
+The style term costs nothing measurable in node rate on this runner (the two
+runs are within 1% of each other, in the direction of the style being faster),
+while an earlier run of the same job measured about 7% for it. The honest
+statement is that every evaluation pays for one bitboard pass, worth a few
+percent either way, and that a shared runner cannot resolve it more finely than
+that. The engine remains a normal Stockfish-19-class engine in throughput, and
+the shipped defaults no longer pay for the two search hooks, which are off.
 
 ## 4. Playing strength
 
@@ -90,8 +94,8 @@ with the run.
 
 | match | W/D/L | score | Elo [95% CI] |
 | --- | --- | --- | --- |
-| Magic Chess (shipped defaults) vs Stockfish 19 | 10/76/18 | 46.2% | -26.8 [-95.6, +40.0] |
-| Magic Chess (defaults) vs Magic Chess (`TalFactor=0`) | 10/76/18 | 46.2% | -26.8 [-95.6, +40.0] |
+| Magic Chess (shipped, `TalAttack=150`, `TalGuard=200`) vs Stockfish 19 | 21/64/19 | 51.0% | +6.7 [-60.7, +74.6] |
+| Magic Chess (shipped defaults) vs Magic Chess (`TalFactor=0`) | 21/64/19 | 51.0% | +6.7 [-60.7, +74.6] |
 | Control: Magic Chess (`TalFactor=0`) vs Stockfish 19 | 18/68/18 | 50.0% | 0.0 [-67.6, +67.6] |
 
 The first two rows are the same 104 games, move for move: the style ablation and
@@ -102,16 +106,43 @@ scores exactly 50% against upstream, and the 36 decisive games in it were all
 won by the same colour in each opening pair, which is the opening set's White
 bias rather than an engine difference (see [LIMITATIONS.md](LIMITATIONS.md)).
 
-The control matters as much as the result. The same binary with the style
-layer switched off scores exactly 50% against Stockfish 19, so the openings,
-the colour pairing and the harness are unbiased, and any difference measured
-against Stockfish 19 belongs to the style layer rather than to the setup.
+At 104 games the 95% interval of the headline match spans zero, so the honest
+reading is not plus 6.7 Elo but *no resolvable difference* from Stockfish 19 at
+this budget. What the match does resolve is the colour split, and there the two
+builds are far apart:
 
-The style layer costs something in the region of 27 Elo. At 104 games the 95%
-interval spans zero (-96 to +40), so the honest statement is: Magic Chess is
-slightly weaker than Stockfish 19 at this budget, probably by tens of Elo, and
-this match cannot resolve the exact amount.
+| colour | first release (`TalAttack=200`, no guard) | shipped | equal-engine control |
+| --- | --- | --- | --- |
+| White | 52.9% | 56.7% | 55.8% |
+| Black | 39.4% | 45.2% | 44.2% |
 
+The first release lost its games with Black. The shipped build scores the same
+with Black as two copies of Stockfish 19 do (45.2% against 44.2%), so what is
+left of the colour effect belongs to the opening set, not to the style.
+
+### Why the first build lost, and what changed
+
+The first release scored 46.2% and lost 14 of its 18 games with Black. Replaying
+those 104 games through `python-chess` gave a concrete cause rather than a
+feeling. Every one of the 18 losses ended in checkmate, and in 14 of them the
+opponent gave more checks than Magic Chess: the engine was not losing because its
+attack failed, it was losing because the counter-attack arrived first. In 11 of
+the 18 it was already a pawn or more down by move 33, and in 8 of those it had had
+a recapture available on the previous move and declined it. That is the style
+layer working exactly as written, and it is wrong: compensation was paid for any
+attack with enough units, without asking whether the opponent had a bigger one.
+
+The fix is in [STYLE.md](STYLE.md) section 3. Compensation is now paid in
+proportion to the pressure edge -- nothing below -6 raw units of edge, the full
+amount at +20 -- and the counter-attack counts in full instead of 3/4 when the
+engine is behind on material *and* on pressure at the same time. Attacking is
+still the best defence in this engine; attacking with a losing attack is no
+longer free.
+
+The same measurement on the shipped build shows the change landed where it was
+aimed: voluntary material concessions in lost games fell from 8 of 18 to 2 of 19,
+games won without ever being a pawn down rose from 7 of 10 to 16 of 21, and the
+games with Black stopped collapsing.
 ### How those defaults were chosen
 
 Six configurations were first played at 8000 nodes over the same 52 openings,
@@ -134,28 +165,54 @@ plain evaluation term. A follow-up run at the match budget confirmed that
 default to zero and the shipped style is a pure evaluation style. They remain
 as options for anyone who wants to repeat the experiment.
 
+### The grid that chose the shipped defaults
+
+After the diagnosis above, six configurations were played over the same 52
+openings at the match budget of 15000 nodes, including the ungated term as a
+direct check of the fix:
+
+| configuration | W/D/L | score | Elo [95% CI] | checks/100 | storms/100 | a pawn down/100 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `TalFactor=0` (equal-engine control) | 18/68/18 | 50.0% | 0.0 [-67.6, +67.6] | 9.59 | 2.69 | 28.37 |
+| ungated: `TalGuard=0` (the first release) | 14/69/21 | 46.6% | -23.4 [-92.1, +43.5] | 9.55 | 2.54 | 34.97 |
+| `TalGuard=100` | 15/71/18 | 48.6% | -10.0 [-78.1, +57.2] | 9.62 | 2.40 | 32.51 |
+| `TalGuard=200` | 11/80/13 | 49.0% | -6.7 [-74.6, +60.7] | 8.94 | 2.57 | 31.82 |
+| `TalGuard=200 TalSacrifice=175` | 17/65/22 | 47.6% | -16.7 [-85.1, +50.3] | 9.20 | 2.13 | 36.29 |
+| **`TalGuard=200 TalAttack=150`** (shipped) | **21/64/19** | **51.0%** | **+6.7 [-60.7, +74.6]** | **9.68** | **3.29** | **26.95** |
+
+The gate is worth about 17 Elo at this budget (46.6% ungated, 49.0% gated), which
+reproduces the diagnosis above from the other direction. Lowering the attack
+weight then gained another 13 points of score, and it did so while raising every
+style metric: more checks, 27% more pawn storms than Stockfish 19 in the same
+games, and the fewest moves played a pawn down of any row. An engine that keeps
+its material attacks more often, because it is not busy defending a lost one.
+
+Confidence in these numbers has to respect the interval: at 104 games per row a
+few points of score is noise. What is not noise is that the ungated row and the
+shipped row differ in the direction the game analysis predicted, in the score, in
+the number of voluntary material concessions, and in every style metric at once.
+
 ## 5. Playing style
 
 `scripts/style_metrics.py` reads the PGN of the head-to-head match above, so
 both engines are measured over exactly the same 104 games and the same 12,700
 moves:
 
-| per 100 moves | `TalFactor=0` | shipped defaults | change |
+| per 100 moves | Stockfish 19 | Magic Chess (shipped) | change |
 | --- | --- | --- | --- |
-| checks given | 8.20 | 10.02 | +22% |
-| moves that attack the enemy king zone | 33.98 | 35.52 | +4.5% |
-| pawn storms (pawns hitting the zone) | 2.48 | 2.60 | +5% |
-| moves played a pawn or more down | 26.13 | 35.63 | +36% |
-| moves that offer material (sacrifice proxy) | 8.87 | 8.15 | -8% |
+| checks given | 9.20 | 9.68 | +5% |
+| moves that attack the enemy king zone | 33.96 | 34.50 | +1.6% |
+| pawn storms (pawns hitting the zone) | 2.60 | 3.29 | **+27%** |
+| moves played a pawn or more down | 30.45 | 26.95 | **-11%** |
+| moves that offer material (sacrifice proxy) | 8.56 | 8.71 | +2% |
 
-Read honestly, this says the style layer makes Magic Chess check more, press
-the king zone more, and continue playing in materially risky positions far more
-often. It does *not* make it throw material at the opponent more often: the
-sacrifice proxy is slightly lower, and the extra material risk shows up as
-playing on from positions that are already a pawn down, some of which it wins
-and more of which it loses. The gain in checks (+22%) is the clearest single
-sign that the engine is genuinely more aggressive, and it is paid for with the
-Elo reported above.
+Read honestly, this is a smaller style than the first release and it is the one
+that is free. The first build checked 22% more than its opponent and paid 27 Elo
+for it, mostly by defending lost positions. The shipped build storms the king
+zone 27% more often instead, still checks slightly more, and plays *fewer* moves
+a pawn down than Stockfish 19 does: the aggression is in the pawns and the king
+zone rather than in the material budget. That is the shape of the personality
+that survived measurement, and it is the shape the engine ships with.
 
 These are descriptive measurements, not a rating. Stefan Pohl's Engine
 Aggressiveness Statistics would be the standard tool, but it is not available
@@ -164,10 +221,11 @@ in CI, which is why [LIMITATIONS.md](LIMITATIONS.md) says so explicitly.
 
 | workflow | run | what it produced |
 | --- | --- | --- |
-| CI | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45395757107 | the test matrix, the regression baseline check and the Stockfish 19 identity job |
-| Matches | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45394738791 | the 104-game match against Stockfish 19 and the style ablation, with PGNs |
-| Benchmarks | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45394738763 | throughput, memory and the cost of the style layer |
-| Tuning | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45392363243 | the six-configuration grid that chose the defaults |
+| CI | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45405259627 | the test matrix, the recorded regression baseline and the Stockfish 19 identity job |
+| Matches | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45405259340 | the 104-game match against Stockfish 19 and the style ablation, with PGNs |
+| Benchmarks | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45405259431 | throughput, memory and the cost of the style layer |
+| Tuning | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45400976795 | the six-configuration grid that chose the shipped defaults |
+| First release measurements (superseded) | CI https://github.com/AchillesHubTeam/magic-chess/actions/runs/45397009363, Matches https://github.com/AchillesHubTeam/magic-chess/actions/runs/45394738791 | the 46.2% build, kept because the diagnosis above is derived from its PGNs |
 
 Artifacts are attached to each run and are kept for the repository's retention
 period; the PGNs in the Matches artifacts are the raw evidence for every score

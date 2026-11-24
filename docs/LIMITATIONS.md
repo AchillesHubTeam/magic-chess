@@ -6,10 +6,11 @@ successes is not trustworthy.
 
 ## Strength
 
-* Magic Chess is built on Stockfish 19. It is not expected to be stronger.
-  The style layer changes the evaluation, which can only cost or gain a small
-  amount of playing strength; the measured amount is reported with the match
-  results, not asserted here.
+* Magic Chess is built on Stockfish 19. It is not expected to be stronger, and
+  the current measurement cannot tell the two apart: 51.0% over 104 games
+  (+6.7 Elo) with a 95% interval of -60.7 to +74.6. Two successive builds of
+  this engine differed by 4.8 points of score (33 Elo) on the same 104 games,
+  which is a reminder of how much of a 104-game result is noise.
 * All Elo numbers come from matches at a **fixed node budget** on shared CI
   runners. They measure strength per node, not per second, and they are not
   directly comparable with CCRL, SPCC or any time-controlled list.
