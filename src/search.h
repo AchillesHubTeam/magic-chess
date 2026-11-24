@@ -124,6 +124,7 @@ struct Stack {
     int                         statScore;
     int                         moveCount;
     bool                        inCheck;
+    bool                        talSiege;  // Magic Chess: side to move has a live attack
     bool                        ttPv;
     bool                        ttHit;
     bool                        followPV;

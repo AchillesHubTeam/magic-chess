@@ -174,12 +174,14 @@ void UCIEngine::loop() {
         }
         else if (token == "--help" || token == "help" || token == "--license" || token == "license")
             sync_cout
-              << "\nStockfish is a powerful chess engine for playing and analyzing."
+              << "\nMagic Chess is a powerful chess engine with a Tal-inspired attacking style,"
+                 "\nbuilt on the Stockfish 19 foundation (GPLv3)."
                  "\nIt is released as free software licensed under the GNU GPLv3 License."
-                 "\nStockfish is normally used with a graphical user interface (GUI) and implements"
+                 "\nMagic Chess is normally used with a graphical user interface (GUI) and implements"
                  "\nthe Universal Chess Interface (UCI) protocol to communicate with a GUI, an API, etc."
-                 "\nFor any further information, visit https://github.com/official-stockfish/Stockfish#readme"
-                 "\nor read the corresponding README.md and Copying.txt files distributed along with this program.\n"
+                 "\nStyle options: TalFactor, TalAttack, TalSacrifice, TalSiege, TalRoot, TalWindow."
+                 "\nTalFactor 0 restores exact Stockfish 19 search and evaluation behaviour."
+                 "\nor read the corresponding README.md and docs/ directory distributed along with this program.\n"
               << sync_endl;
         else if (!token.empty() && token[0] != '#')
             sync_cout << "Unknown command: '" << cmd << "'. Type help for more information."

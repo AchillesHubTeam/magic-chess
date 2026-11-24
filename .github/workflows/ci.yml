@@ -1,0 +1,218 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NET_NAME: nn-1a298aa575a0.nnue
+  NET_SHA: 1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2
+  SF19_COMMIT: edb0d9db6731067ec50ce619ff372b463bc4dd5d
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}-${{ matrix.comp }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86-64-avx2
+            comp: gcc
+            slow: true
+          - arch: x86-64-sse41-popcnt
+            comp: gcc
+            slow: false
+          - arch: x86-64-avx2
+            comp: clang
+            slow: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Build
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=${{ matrix.arch }} COMP=${{ matrix.comp }}
+
+      - name: Show engine identification
+        run: src/magic-chess --help || true
+
+      - name: Run the test suite
+        run: |
+          python3 tests/run_tests.py \
+            --engine src/magic-chess \
+            --net src/${{ env.NET_NAME }} \
+            --mates tests/mates.epd \
+            --regression tests/regression.json \
+            --json-out tests/results.json \
+            ${{ matrix.slow && '--slow' || '' }}
+
+      - name: Benchmark (NPS)
+        run: src/magic-chess bench 16 1 13 2>&1 | tee bench.txt
+
+      - name: Record the regression baseline (first run only)
+        if: matrix.slow && hashFiles('tests/regression.json') == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-baseline
+          path: tests/regression.json
+          if-no-files-found: warn
+
+      - name: Upload binary and logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: magic-chess-linux-${{ matrix.arch }}-${{ matrix.comp }}
+          path: |
+            src/magic-chess
+            bench.txt
+            tests/results.json
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-cross:
+    name: windows-x86-64-avx2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the MinGW-w64 cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Cross-compile for Windows
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=mingw EXE=magic-chess.exe
+
+      - name: Inspect the produced executable
+        run: |
+          ls -l src/magic-chess.exe
+          file src/magic-chess.exe
+
+      - name: Upload the Windows binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: magic-chess-windows-x86-64-avx2
+          path: src/magic-chess.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-test:
+    name: windows-test
+    needs: windows-cross
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: magic-chess-windows-x86-64-avx2
+          path: dist
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-windows-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python scripts/fetch_nnue.py
+
+      - name: Run the test suite on real Windows
+        run: |
+          python tests/run_tests.py --engine dist/magic-chess.exe --net src/${{ env.NET_NAME }} --mates tests/mates.epd --regression tests/regression.json --json-out tests/results-windows.json
+
+      - name: Upload logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: magic-chess-windows-logs
+          path: tests/results-windows.json
+          if-no-files-found: error
+
+  identity:
+    name: stockfish-19-identity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Check out the reference Stockfish 19 source
+        run: |
+          git clone --quiet --depth 1 --branch sf_19 https://github.com/official-stockfish/Stockfish.git sf19
+          cd sf19 && git rev-parse HEAD | tee ../sf19-commit.txt
+          test "$(cat ../sf19-commit.txt)" = "$SF19_COMMIT"
+
+      - name: Build Magic Chess
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Build the reference Stockfish 19
+        run: |
+          cp "src/$NET_NAME" "sf19/src/$NET_NAME"
+          make -C sf19/src -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Compare node counts (TalFactor = 0 must reproduce Stockfish 19 exactly)
+        run: |
+          set -euo pipefail
+          sf=$(sf19/src/stockfish bench 16 1 13 2>&1 | tee sf19-bench.txt | sed -n 's/^Nodes searched  : //p')
+          mc=$(src/magic-chess bench 16 1 13 2>&1 | tee mc-bench-on.txt | sed -n 's/^Nodes searched  : //p')
+          printf "setoption name TalFactor value 0\nbench 16 1 13\nquit\n" > cmd.txt
+          mc0=$(src/magic-chess < cmd.txt 2>&1 | tee mc-bench-tal0.txt | sed -n 's/^Nodes searched  : //p')
+          echo "stockfish19=$sf magic-chess-default=$mc magic-chess-tal0=$mc0"
+          {
+            echo "| engine | configuration | nodes |"
+            echo "| --- | --- | --- |"
+            echo "| Stockfish 19 ($SF19_COMMIT) | reference | $sf |"
+            echo "| Magic Chess | TalFactor=0 | $mc0 |"
+            echo "| Magic Chess | TalFactor=100 | $mc |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$sf" != "$mc0" ]; then
+            echo "::error::TalFactor=0 does not reproduce Stockfish 19 search (expected $sf, got $mc0)"
+            exit 1
+          fi
+          echo "TalFactor=0 is bit-identical to Stockfish 19 on the bench suite."
+
+      - name: Upload identity evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockfish-19-identity
+          path: |
+            sf19-bench.txt
+            mc-bench-on.txt
+            mc-bench-tal0.txt
+            sf19-commit.txt
+          if-no-files-found: error

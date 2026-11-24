@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -36,6 +37,7 @@
 #include "bitboard.h"
 #include "evaluate.h"
 #include "history.h"
+#include "magic/tal.h"
 #include "misc.h"
 #include "movegen.h"
 #include "movepick.h"
@@ -622,6 +624,40 @@ bool Search::Worker::iterative_deepening() {
 
     mainThread->previousTimeReduction = timeReduction;
 
+    // Magic Chess: the Tal-inspired root tie-break. Among root moves that are
+    // within a small score window of the best one, prefer the move that leaves
+    // the most attacking potential on the board. It never overrides a decisive
+    // score, never touches tablebase/mate scores, and is disabled by TalRoot=0.
+    // See docs/STYLE.md for the rationale and the measured Elo cost.
+    if (MagicChess::enabled() && MagicChess::knobs().root > 0 && multiPV == 1
+        && rootMoves.size() > 1 && !is_decisive(rootMoves[0].score)
+        && rootMoves[0].score < VALUE_TB_WIN_IN_MAX_PLY)
+    {
+        const Value window = Value(MagicChess::knobs().window * MagicChess::InternalPerPawn / 100);
+        const Value top    = rootMoves[0].score;
+
+        usize bestIdx   = 0;
+        int   bestStyle = MagicChess::move_style(rootPos, rootMoves[0].pv[0]);
+
+        for (usize i = 1; i < rootMoves.size() && i < 12; ++i)
+        {
+            if (rootMoves[i].score == -VALUE_INFINITE || top - rootMoves[i].score > window)
+                break;
+            if (rootMoves[i].is_inexact())
+                continue;
+
+            const int s = MagicChess::move_style(rootPos, rootMoves[i].pv[0]);
+            if (s > bestStyle)
+            {
+                bestStyle = s;
+                bestIdx   = i;
+            }
+        }
+
+        if (bestIdx)
+            std::rotate(rootMoves.begin(), rootMoves.begin() + bestIdx, rootMoves.begin() + bestIdx + 1);
+    }
+
     // If the skill level is enabled, swap the best PV line with the sub-optimal one
     if (skill.enabled())
         std::swap(rootMoves[0],
@@ -763,6 +799,7 @@ Value Search::Worker::search(
 
     // Step 1. Initialize node
     ss->inCheck   = pos.checkers();
+    ss->talSiege  = !ss->inCheck && MagicChess::siege(pos);
     priorCapture  = pos.captured_piece();
     Color us      = pos.side_to_move();
     ss->moveCount = 0;
@@ -1338,6 +1375,13 @@ moves_loop:  // When in check, search starts here
         // For first picked move (ttMove) reduce reduction
         else if (move == ttData.move)
             r -= 2179;
+
+        // Magic Chess: "siege relief". When the side to move has a live attack on
+        // the enemy king, quiet moves keep the initiative and are searched at
+        // closer to full depth; this is where Tal's quiet sacrifices live, and
+        // aggressive positions are exactly where selective pruning hurts most.
+        if (ss->talSiege && !capture && !givesCheck)
+            r -= 720 * MagicChess::knobs().siege * MagicChess::knobs().factor / 10000;
 
         if (capture)
             ss->statScore = 873 * int(PieceValue[pos.captured_piece()]) / 128

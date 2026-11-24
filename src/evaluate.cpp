@@ -27,6 +27,7 @@
 #include <memory>
 #include <sstream>
 
+#include "magic/tal.h"
 #include "misc.h"
 #include "nnue/network.h"
 #include "nnue/nnue_misc.h"
@@ -58,6 +59,12 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
 
     int material = 534 * pos.count<PAWN>() + pos.non_pawn_material();
     int v        = nnue + (nnue * i64(material) + optimism * i64(7675)) / 91000;
+
+    // Magic Chess: the Tal style layer. It adds a bounded, anti-symmetric
+    // attacking-potential and material-compensation correction on top of the
+    // NNUE evaluation. It is a no-op when TalFactor is 0, in which case the
+    // engine evaluates exactly like Stockfish 19. See src/magic/tal.cpp.
+    v += MagicChess::eval_bonus(pos);
 
     // Damp down the evaluation linearly when shuffling
     v -= v * pos.rule50_count() / 199;
@@ -91,6 +98,9 @@ std::string Eval::trace(Position& pos, const Eval::NNUE::Network& network) {
     ss << "NNUE evaluation          " << v << " (side to move, internal units)\n";
     v = pos.side_to_move() == WHITE ? v : -v;
     ss << "NNUE evaluation        " << 0.01 * UCIEngine::to_cp(v, pos) << " (white side)\n";
+
+    const Value tal = MagicChess::eval_bonus(pos);
+    ss << "Tal style term         " << 0.01 * UCIEngine::to_cp(tal, pos) << " (white side)\n";
 
     v = evaluate(network, pos, *accumulators, *caches, VALUE_ZERO);
     v = pos.side_to_move() == WHITE ? v : -v;

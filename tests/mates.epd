@@ -1,0 +1,15 @@
+# Magic Chess tactical suite: forced mates.
+# Format: <FEN> ; <mate distance in moves for the side to move>
+# The engine must report "score mate <distance>" and play the mating move.
+# Every position here is a mate in one; they are cheap and unambiguous.
+
+# Back-rank mates, rook or queen delivering on the eighth rank.
+6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1 ; 1
+6k1/5ppp/8/8/8/8/6PP/1R4K1 w - - 0 1 ; 1
+7k/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1 ; 1
+6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1 ; 1
+6k1/5ppp/8/8/8/8/5PPP/2Q3K1 w - - 0 1 ; 1
+
+# Scholar's mate and Fool's mate.
+r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4 ; 1
+rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2 ; 1
