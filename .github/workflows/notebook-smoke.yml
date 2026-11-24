@@ -6,6 +6,11 @@ name: Notebook smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      mcbench_args:
+        description: "Arguments for notebooks/mcbench.py (default: the smoke run)"
+        required: false
+        default: "smoke"
   push:
     paths:
       - "notebooks/**"
@@ -40,10 +45,10 @@ jobs:
           path: .mcbench/stockfish19/src/nn-1a298aa575a0.nnue
           key: nnue-nn-1a298aa575a0
 
-      - name: Smoke test (2 openings, 1000 nodes/move)
+      - name: Run notebooks/mcbench.py
         run: |
           set -euo pipefail
-          python notebooks/mcbench.py smoke --work "$WORK" 2>&1 | tee smoke.log
+          python notebooks/mcbench.py ${{ inputs.mcbench_args }} --work "$WORK" 2>&1 | tee smoke.log
 
       - name: Show the games
         if: always()
