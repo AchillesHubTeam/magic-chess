@@ -143,6 +143,7 @@ The same measurement on the shipped build shows the change landed where it was
 aimed: voluntary material concessions in lost games fell from 8 of 18 to 2 of 19,
 games won without ever being a pawn down rose from 7 of 10 to 16 of 21, and the
 games with Black stopped collapsing.
+
 ### How those defaults were chosen
 
 Six configurations were first played at 8000 nodes over the same 52 openings,
@@ -182,7 +183,7 @@ direct check of the fix:
 
 The gate is worth about 17 Elo at this budget (46.6% ungated, 49.0% gated), which
 reproduces the diagnosis above from the other direction. Lowering the attack
-weight then gained another 13 points of score, and it did so while raising every
+weight then gained another 13 Elo, and it did so while raising every
 style metric: more checks, 27% more pawn storms than Stockfish 19 in the same
 games, and the fewest moves played a pawn down of any row. An engine that keeps
 its material attacks more often, because it is not busy defending a lost one.
@@ -195,8 +196,8 @@ the number of voluntary material concessions, and in every style metric at once.
 ## 5. Playing style
 
 `scripts/style_metrics.py` reads the PGN of the head-to-head match above, so
-both engines are measured over exactly the same 104 games and the same 12,700
-moves:
+both engines are measured over exactly the same 104 games and the same 12,523
+plies (6,261 moves for each side):
 
 | per 100 moves | Stockfish 19 | Magic Chess (shipped) | change |
 | --- | --- | --- | --- |
@@ -217,6 +218,7 @@ that survived measurement, and it is the shape the engine ships with.
 These are descriptive measurements, not a rating. Stefan Pohl's Engine
 Aggressiveness Statistics would be the standard tool, but it is not available
 in CI, which is why [LIMITATIONS.md](LIMITATIONS.md) says so explicitly.
+
 ## 6. The runs behind these numbers
 
 | workflow | run | what it produced |
