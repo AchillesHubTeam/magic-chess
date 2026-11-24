@@ -8,7 +8,11 @@ scripts/match.py and, for every move in every game, records
   * how often the side to move gave check,
   * how often it moved a piece to a square that attacks the enemy king zone,
   * how often it kept playing while a pawn or more down in material,
-  * and how many of those material-deficit games it went on to win.
+  * how many of those material-deficit games it went on to win,
+  * and how often it offered material: a move that leaves the mover at least a
+    pawn down after the opponent's immediate capture, from a position that was
+    not already lost on material. That last one is the closest cheap analogue
+    of the "sacrifice rate" in Stefan Pohl's Engine Aggressiveness Statistics.
 
 Both engines are measured with exactly the same code, so the numbers can be
 compared directly.
@@ -51,6 +55,8 @@ def new_stats():
         "deficit_moves": 0,
         "deficit_games": 0,
         "deficit_wins": 0,
+        "sacrifices": 0,
+        "sacrifice_games": 0,
         "games": 0,
         "wins": 0,
         "draws": 0,
@@ -64,15 +70,18 @@ def analyse(game, by_name):
     names = {chess.WHITE: game.headers.get("White", "?"),
              chess.BLACK: game.headers.get("Black", "?")}
     result = game.headers.get("Result", "*")
+    moves = list(game.mainline_moves())
 
     deficit_seen = {chess.WHITE: False, chess.BLACK: False}
+    sacrificed = {chess.WHITE: False, chess.BLACK: False}
 
-    for move in game.mainline_moves():
+    for index, move in enumerate(moves):
         mover = board.turn
         name = names[mover]
         stats = by_name.setdefault(name, new_stats())
 
-        if material(board, mover) + 100 <= material(board, not mover):
+        balance = material(board, mover) - material(board, not mover)
+        if balance <= -100:
             stats["deficit_moves"] += 1
             deficit_seen[mover] = True
 
@@ -91,12 +100,28 @@ def analyse(game, by_name):
             if is_pawn_push:
                 stats["pawn_storms"] += 1
 
+        # A sacrifice, for this measurement: the move hands the opponent a
+        # capture that leaves the mover at least a pawn down, from a position
+        # that was not already lost. Exchanges net out to roughly zero and are
+        # therefore not counted.
+        if index + 1 < len(moves) and balance > -100 and not board.is_game_over():
+            reply = moves[index + 1]
+            if board.is_capture(reply):
+                board.push(reply)
+                after = material(board, mover) - material(board, not mover)
+                board.pop()
+                if after - balance <= -100:
+                    stats["sacrifices"] += 1
+                    sacrificed[mover] = True
+
     for colour, name in names.items():
         stats = by_name.setdefault(name, new_stats())
         stats["games"] += 1
         stats["plies"] += len(board.move_stack)
         if deficit_seen[colour]:
             stats["deficit_games"] += 1
+        if sacrificed[colour]:
+            stats["sacrifice_games"] += 1
         if result == "1-0":
             stats["wins" if colour == chess.WHITE else "losses"] += 1
         elif result == "0-1":
@@ -120,6 +145,8 @@ def rates(stats):
         "king_zone_moves_per_100": 100.0 * stats["zone_moves"] / moves,
         "pawn_storm_per_100": 100.0 * stats["pawn_storms"] / moves,
         "deficit_moves_per_100": 100.0 * stats["deficit_moves"] / moves,
+        "sacrifices_per_100_moves": 100.0 * stats["sacrifices"] / moves,
+        "sacrifice_games_pct": 100.0 * stats["sacrifice_games"] / games,
         "deficit_games_pct": 100.0 * stats["deficit_games"] / games,
         "deficit_wins": stats["deficit_wins"],
         "win_pct": 100.0 * stats["wins"] / games,

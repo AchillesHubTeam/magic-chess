@@ -1,18 +1,18 @@
-# This CITATION.cff file was generated with cffinit.
-# Visit https://bit.ly/cffinit to generate yours today!
-
 cff-version: 1.2.0
-title: Stockfish
+title: Magic Chess
 message: >-
-  Please cite this software using the metadata from this
-  file.
+  If you use this software, please cite it using this metadata, and also cite
+  Stockfish 19, of which Magic Chess is a derivative work.
 type: software
 authors:
+  - name: The Magic Chess developers
   - name: The Stockfish developers (see AUTHORS file)
-repository-code: 'https://github.com/official-stockfish/Stockfish'
-url: 'https://stockfishchess.org/'
-repository-artifact: 'https://stockfishchess.org/download/'
-abstract: Stockfish is a free and strong UCI chess engine.
+repository-code: https://github.com/AchillesHubTeam/magic-chess
+url: https://github.com/AchillesHubTeam/magic-chess
+abstract: >-
+  Magic Chess is a free UCI chess engine based on Stockfish 19 with a
+  deliberate attacking, sacrificial playing style. It uses the Stockfish 19
+  NNUE network unchanged.
 keywords:
   - chess
   - artificial intelligence (AI)
@@ -20,4 +20,5 @@ keywords:
   - alpha-beta search
   - neural networks (NN)
   - efficiently updatable neural networks (NNUE)
+  - attacking play
 license: GPL-3.0

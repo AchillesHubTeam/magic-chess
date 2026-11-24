@@ -1,96 +1,55 @@
-# Contributing to Stockfish
+# Contributing to Magic Chess
 
-Welcome to the Stockfish project! We are excited that you are interested in
-contributing. This document outlines the guidelines and steps to follow when
-making contributions to Stockfish.
+Magic Chess is a derivative of Stockfish 19. Most of the code is upstream
+Stockfish, and changes to that code should be sent upstream where they belong:
+see [CONTRIBUTING.md in the Stockfish project](https://github.com/official-stockfish/Stockfish/blob/master/CONTRIBUTING.md)
+for its guidelines, which this project follows.
 
-## Table of Contents
+The parts unique to Magic Chess are:
 
-- [Building Stockfish](#building-stockfish)
-- [Making Contributions](#making-contributions)
-  - [Reporting Issues](#reporting-issues)
-  - [Submitting Pull Requests](#submitting-pull-requests)
-- [Code Style](#code-style)
-- [Community and Communication](#community-and-communication)
-- [License](#license)
+* `src/magic/tal.cpp` and `src/magic/tal.h`, the style layer,
+* the small hooks that call it from `src/evaluate.cpp` and `src/search.cpp`,
+* `tests/`, `scripts/`, `.github/workflows/` and `docs/`.
 
-## Building Stockfish
+## Reporting a bug
 
-In case you do not have a C++ compiler installed, you can follow the
-instructions from our wiki.
+Include the output of `./magic-chess` followed by
 
-- [Ubuntu][ubuntu-compiling-link]
-- [Windows][windows-compiling-link]
-- [macOS][macos-compiling-link]
-
-## Making Contributions
-
-### Reporting Issues
-
-If you find a bug, please open an issue on the
-[issue tracker][issue-tracker-link]. Be sure to include relevant information
-like your operating system, build environment, and a detailed description of the
-problem.
-
-_Please note that Stockfish's development is not focused on adding new features.
-Thus any issue regarding missing features will potentially be closed without
-further discussion._
-
-### Submitting Pull Requests
-
-- Functional changes need to be tested on fishtest. See
-  [Creating my First Test][creating-my-first-test] for more details.
-  The accompanying pull request should include a link to the test results and
-  the new bench.
-
-- Non-functional changes (e.g. refactoring, code style, documentation) do not
-  need to be tested on fishtest, unless they might impact performance.
-
-- Provide a clear and concise description of the changes in the pull request
-  description.
-
-_First time contributors should add their name to [AUTHORS](./AUTHORS)._
-
-_Stockfish's development is not focused on adding new features. Thus any pull
-request introducing new features will potentially be closed without further
-discussion._
-
-## Code Style
-
-Changes to Stockfish C++ code should respect our coding style defined by
-[.clang-format](.clang-format). You can format your changes by running
-`make format`. This requires clang-format version 20 to be installed on your system.
-
-## Navigate
-
-For experienced Git users who frequently use git blame, it is recommended to
-configure the blame.ignoreRevsFile setting.
-This setting is useful for excluding noisy formatting commits.
-
-```bash
-git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+uci
+bench 16 1 13
 ```
 
-## Community and Communication
+and say whether `TalFactor` was left at its default. If the bug only appears
+with a non-default style setting, say which one.
 
-- Join the [Stockfish discord][discord-link] to discuss ideas, issues, and
-  development.
-- Participate in the [Stockfish GitHub discussions][discussions-link] for
-  broader conversations.
+## Changing the style
+
+The style layer is deliberately a single, bounded evaluation term plus two
+small search hooks. If you change it:
+
+1. Keep `TalFactor=0` bit-identical to Stockfish 19. The
+   `stockfish-19-identity` CI job enforces that, and it is the property that
+   makes every style change measurable.
+2. Measure, do not assume. `scripts/match.py` plays a match at a fixed node
+   budget, `scripts/style_metrics.py` reports the playing style, and
+   `scripts/summarise_tuning.py` compares configurations. A style change that
+   is not in a match or a metric is not a change, it is a hope.
+3. Fix the docs: `docs/STYLE.md` describes the term and `docs/RESULTS.md`
+   holds the measured numbers.
+
+## Tests
+
+```
+python3 tests/run_tests.py --engine src/magic-chess --net src/nn-1a298aa575a0.nnue \
+    --mates tests/mates.epd --slow
+```
+
+Everything here is expected to pass on Linux and on Windows before a change is
+merged.
 
 ## License
 
-By contributing to Stockfish, you agree that your contributions will be licensed
-under the GNU General Public License v3.0. See [Copying.txt][copying-link] for
-more details.
-
-Thank you for contributing to Stockfish and helping us make it even better!
-
-[copying-link]:           https://github.com/official-stockfish/Stockfish/blob/master/Copying.txt
-[discord-link]:           https://discord.gg/GWDRS3kU6R
-[discussions-link]:       https://github.com/official-stockfish/Stockfish/discussions/new
-[creating-my-first-test]: https://github.com/official-stockfish/fishtest/wiki/Creating-my-first-test#create-your-test
-[issue-tracker-link]:     https://github.com/official-stockfish/Stockfish/issues
-[ubuntu-compiling-link]:  https://github.com/official-stockfish/Stockfish/wiki/Developers#user-content-installing-a-compiler-1
-[windows-compiling-link]: https://github.com/official-stockfish/Stockfish/wiki/Developers#user-content-installing-a-compiler
-[macos-compiling-link]:   https://github.com/official-stockfish/Stockfish/wiki/Developers#user-content-installing-a-compiler-2
+Magic Chess is licensed under the GNU General Public License version 3. By
+contributing you agree that your contribution is licensed the same way. See
+[Copying.txt](Copying.txt) and [licenses/UPSTREAM.md](licenses/UPSTREAM.md).
