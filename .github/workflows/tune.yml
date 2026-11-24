@@ -58,9 +58,11 @@ jobs:
           set -eu
           configs=(
             "tal0|TalFactor=0"
-            "default|TalFactor=100"
-            "sharp|TalSiege=0 TalRoot=0 TalAttack=200 TalSacrifice=150"
-            "sharp-siege|TalRoot=0 TalAttack=200 TalSacrifice=150 TalSiege=50"
+            "guard0|TalGuard=0"
+            "guard100|TalGuard=100"
+            "guard200|TalGuard=200"
+            "guard200-sac175|TalGuard=200 TalSacrifice=175"
+            "guard200-attack150|TalGuard=200 TalAttack=150"
           )
           for entry in "${configs[@]}"; do
             name="${entry%%|*}"

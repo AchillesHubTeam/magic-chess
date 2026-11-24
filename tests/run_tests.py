@@ -91,7 +91,7 @@ def test_uci(eng, res):
     opt = [l for l in eng.lines if l.startswith("option name ")]
     opt_names = {l.split()[2] for l in opt}
     required = {"Threads", "Hash", "EvalFile", "TalFactor", "TalAttack",
-                "TalSacrifice", "TalSiege", "TalRoot", "TalWindow"}
+                "TalSacrifice", "TalSiege", "TalRoot", "TalWindow", "TalGuard"}
     missing = required - opt_names
     res.add("uci/options", not missing,
             ("missing: " + ",".join(sorted(missing))) if missing else

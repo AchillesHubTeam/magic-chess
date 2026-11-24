@@ -26,7 +26,10 @@
 //   * fully switchable: with TalFactor = 0 the engine is bit-for-bit
 //     Stockfish 19 in its search behaviour (only the identity string differs),
 //   * bounded: the style term can never turn a lost position into a winning
-//     one on its own; compensation is capped at half of the material deficit.
+//     one on its own; compensation is capped at half of the material deficit,
+//   * conditional: compensation is only paid for an attack that is actually
+//     stronger than the opponent's, so the engine never throws material at a
+//     dead attack. Attacking stays the best defence; it is not an excuse.
 
 #ifndef MAGIC_TAL_H_INCLUDED
 #define MAGIC_TAL_H_INCLUDED
@@ -55,6 +58,7 @@ struct Knobs {
     int siege       = 100;  // weight of the attack-mode search relief
     int root        = 100;  // weight of the root style tie-break
     int window      = 12;   // root tie-break window in centipawns
+    int guard       = 200;  // how strictly compensation demands a real attack
 };
 
 // Registers the Tal* UCI options on the engine option map.
