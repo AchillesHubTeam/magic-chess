@@ -61,7 +61,7 @@ NET_SHA = "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2"
 NET_SIZE = 98511183
 
 CUTECHESS_URL = ("https://github.com/cutechess/cutechess/releases/download/"
-                 "v1.3.1/cutechess-cli-1.3.1-linux64.tar.gz")
+                 "v1.3.1/Cute_Chess-1.3.1-x86_64.AppImage")
 CUTECHESS_TAG = "v1.3.1"
 
 BOOK_URL = "https://github.com/official-stockfish/books/raw/master/8moves_v3.pgn.zip"
@@ -476,19 +476,25 @@ class Context:
 
     def step_cutechess(self):
         say("== referee: official cutechess-cli %s ==" % CUTECHESS_TAG)
-        tar = download(CUTECHESS_URL, self.work / "cutechess.tar.gz")
+        # Linux builds are published as AppImages, which bundle Qt and ICU. The
+        # tarball for the same version links the Ubuntu 20.04 ICU and does not run
+        # on a 22.04 or 24.04 host; extracting the AppImage avoids that entirely,
+        # and needs no FUSE.
+        image = download(CUTECHESS_URL, self.work / Path(CUTECHESS_URL).name)
+        image.chmod(0o755)
+        self.facts["cutechess_sha256_appimage"] = sha256(image)
         root = self.work / "cutechess"
         if root.exists():
             shutil.rmtree(root)
         root.mkdir()
-        with tarfile.open(tar, "r:gz") as archive:
-            _extract(archive, root)
+        must(run([image, "--appimage-extract"], cwd=root, timeout=900, quiet=True),
+             "extract the cutechess AppImage")
         found = [p for p in root.rglob("cutechess-cli") if p.is_file()]
         if not found:
-            raise RuntimeError("no cutechess-cli binary inside the release tarball")
+            raise RuntimeError("no cutechess-cli binary inside the AppImage")
         binary = found[0]
         binary.chmod(0o755)
-        libdir = binary.parent / "lib"
+        libdir = binary.parent.parent / "lib"
         env = dict(os.environ)
         if libdir.is_dir():
             env["LD_LIBRARY_PATH"] = str(libdir) + (":" + env["LD_LIBRARY_PATH"]
