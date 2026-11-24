@@ -88,7 +88,10 @@ void analyse_pair(const Position& pos, Pressure out[COLOR_NB]) {
         Pressure p;
 
         // Pawns first: a pawn storm is the cheapest and most common lever.
-        const Bitboard pawnZone = pawn_attacks_bb<us>(pos.pieces(us, PAWN)) & zone;
+        const Bitboard pawns     = pos.pieces(us, PAWN);
+        const Bitboard pawnAtt   = us == WHITE ? pawn_attacks_bb<WHITE>(pawns)
+                                               : pawn_attacks_bb<BLACK>(pawns);
+        const Bitboard pawnZone  = pawnAtt & zone;
         Bitboard       covered  = pawnZone;
         int            units    = ZoneWeight[PAWN] * popcount(pawnZone);
 

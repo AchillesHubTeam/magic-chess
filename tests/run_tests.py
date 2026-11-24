@@ -9,121 +9,16 @@ Standard library only, works on Linux and Windows.
 import argparse
 import json
 import os
-import queue
 import re
-import subprocess
 import sys
-import threading
-import time
 
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_HERE, os.pardir, "scripts"))
 
-class EngineError(RuntimeError):
-    pass
+import ucilib  # noqa: E402  (needs the path above)
 
-
-class Engine:
-    """Minimal, robust UCI engine driver."""
-
-    def __init__(self, path, timeout=180.0):
-        self.path = path
-        self.timeout = timeout
-        self.proc = subprocess.Popen(
-            [path],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-        )
-        self.lines = []
-        self._q = queue.Queue()
-        self._reader = threading.Thread(target=self._read_loop, daemon=True)
-        self._reader.start()
-
-    def _read_loop(self):
-        try:
-            for line in self.proc.stdout:
-                self._q.put(line.rstrip("\r\n"))
-        finally:
-            self._q.put(None)
-
-    def send(self, cmd):
-        self.lines.append(">>> " + cmd)
-        self.proc.stdin.write(cmd + "\n")
-        self.proc.stdin.flush()
-
-    def expect(self, predicate, what, timeout=None):
-        timeout = self.timeout if timeout is None else timeout
-        deadline = time.time() + timeout
-        while True:
-            remaining = deadline - time.time()
-            if remaining <= 0:
-                raise EngineError("timeout waiting for %s" % what)
-            try:
-                line = self._q.get(timeout=min(remaining, 1.0))
-            except queue.Empty:
-                continue
-            if line is None:
-                raise EngineError("engine exited while waiting for %s" % what)
-            self.lines.append(line)
-            if predicate(line):
-                return line
-
-    def expect_token(self, token, timeout=None):
-        return self.expect(lambda l: l.strip() == token, repr(token), timeout)
-
-    def uci(self):
-        self.send("uci")
-        self.expect(lambda l: l.strip() == "uciok", "uciok")
-
-    def isready(self, timeout=120.0):
-        self.send("isready")
-        self.expect(lambda l: l.strip() == "readyok", "readyok", timeout)
-
-    def setoption(self, name, value):
-        self.send("setoption name %s value %s" % (name, value))
-
-    def newgame(self):
-        self.send("ucinewgame")
-        self.isready()
-
-    def position(self, fen=None, moves=None):
-        if fen is None or fen == "startpos":
-            cmd = "position startpos"
-        else:
-            cmd = "position fen " + fen
-        if moves:
-            cmd += " moves " + " ".join(moves)
-        self.send(cmd)
-
-    def go_perft(self, depth):
-        self.send("go perft %d" % depth)
-        line = self.expect(lambda l: l.startswith("Nodes searched:"), "perft result")
-        return int(line.split(":", 1)[1].strip())
-
-    def search(self, go_cmd="go depth 12", timeout=None):
-        """Runs a search, returns (bestmove, info dict, all info lines)."""
-        self.send(go_cmd)
-        best = self.expect(lambda l: l.startswith("bestmove"), "bestmove", timeout)
-        infos = [l for l in self.lines if l.startswith("info ") and " pv " in l]
-        last = infos[-1] if infos else ""
-        score = None
-        m = re.search(r"score (cp|mate) (-?\d+)", last)
-        if m:
-            score = (m.group(1), int(m.group(2)))
-        depth = None
-        m = re.search(r"\bdepth (\d+)", last)
-        if m:
-            depth = int(m.group(1))
-        return best.split()[1] if len(best.split()) > 1 else ""
-
-    def quit(self):
-        try:
-            if self.proc.poll() is None:
-                self.send("quit")
-                self.proc.wait(timeout=15)
-        except Exception:
-            self.proc.kill()
+EngineError = ucilib.EngineError
+Engine = ucilib.Engine
 
 
 PERFT = [
