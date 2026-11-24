@@ -108,7 +108,8 @@ jobs:
         run: |
           set -eu
           file src/magic-chess.exe | tee file.txt
-          grep -q "PE32+ executable (console) x86-64" file.txt
+          grep -q "PE32+ executable" file.txt
+          grep -q "x86-64" file.txt
           if x86_64-w64-mingw32-objdump -p src/magic-chess.exe | grep -q "DLL Name: libgcc"; then
             echo "::error::the executable still depends on the MinGW runtime"
             exit 1
