@@ -142,7 +142,8 @@ search already considers equally good.
 * The search still has the last word. The evaluation shifts preferences;
   alpha-beta still refutes a move that loses by force.
 * With `TalFactor=0` every one of these terms disappears, and CI verifies that
-  the engine then reproduces Stockfish 19's bench node counts exactly.
+  the engine then reproduces Stockfish 19's bench node count exactly
+  (2,497,913) against a from-source build of the pinned upstream commit.
 
 ## 7. Options
 

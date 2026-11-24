@@ -55,7 +55,9 @@ same endgame scaling as everything else. `Eval::trace` prints the term as
 the layer is alive.
 
 `eval_bonus` returns exactly `VALUE_ZERO` when `TalFactor` is 0, so the
-evaluation is bit-identical to Stockfish 19 in that configuration.
+evaluation reduces to Stockfish 19's own. The `stockfish-19-identity` job
+checks the consequence that is observable from outside: the same bench node
+count as a from-source build of upstream `sf_19`.
 
 ### 2. Late-move reductions — `src/search.cpp:802` and `:1384` (off by default)
 

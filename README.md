@@ -28,9 +28,10 @@ id author the Magic Chess developers, based on Stockfish 19 by the Stockfish dev
   style lives entirely in the evaluation: two search hooks exist but are off
   by default, because they measured worse than they looked (see
   [docs/RESULTS.md](docs/RESULTS.md)).
-* **Auditable.** With `TalFactor=0` the engine is search-for-search and
-  evaluation-for-evaluation Stockfish 19. CI proves it by building upstream
-  Stockfish at tag `sf_19` and comparing bench node counts.
+* **Auditable.** With `TalFactor=0` the style layer is inert, and the engine
+  reproduces Stockfish 19's bench node count exactly (2,497,913 on the
+  standard bench). CI proves it every run by building upstream Stockfish at
+  tag `sf_19` from source and comparing the two.
 
 ## What Magic Chess is not
 

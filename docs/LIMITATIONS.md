@@ -78,3 +78,16 @@ successes is not trustworthy.
   enforced mechanically. The `stockfish-19-identity` job is what keeps the copy
   honest in practice, because it compares search output against a fresh build
   of the pinned upstream commit.
+
+## Identity with Stockfish 19
+
+* "Identical" in this project means one precise, checkable thing: with
+  `TalFactor=0` the engine returns the same bench node count as a from-source
+  build of upstream `sf_19` (2,497,913 for `bench 16 1 13`), checked on every
+  CI run.
+* It does **not** mean the two binaries are provably the same program. A
+  104-game control match at 15000 nodes between Magic Chess with `TalFactor=0`
+  and the upstream binary was not drawn (18/68/18), so they diverge somewhere
+  the bench does not reach. Every measured strength difference in this project
+  is therefore quoted against the upstream binary actually built in CI, not
+  against an assumption that the two are interchangeable.

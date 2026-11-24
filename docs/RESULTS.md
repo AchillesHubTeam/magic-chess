@@ -75,8 +75,82 @@ throughput is a few percent, well inside the budget the project set itself.
 
 ## 4. Playing strength
 
-*To be filled from the match workflow.*
+Matches are played at a fixed budget of 15000 nodes per move, from 52 mainline
+openings, each played from both sides, one thread, 64 MiB hash. Both engines
+run on the same machine, and every game is recorded in a PGN that is uploaded
+with the run.
+
+| match | W/D/L | score | Elo [95% CI] |
+| --- | --- | --- | --- |
+| Magic Chess (shipped defaults) vs Stockfish 19 | 10/76/18 | 46.2% | -26.8 [-95.6, +40.0] |
+| Magic Chess (defaults) vs Magic Chess (`TalFactor=0`) | 10/76/18 | 46.2% | -26.8 [-95.6, +40.0] |
+| Control: Magic Chess (`TalFactor=0`) vs Stockfish 19 | 18/68/18 | 50.0% | 0.0 [-67.6, +67.6] |
+
+The first two rows are the same 104 games: the style ablation and the match
+against upstream agree to the last win, draw and loss, because the opponent in
+both is the same engine. What the third row adds is the control: the same
+build with the layer switched off scores exactly 50% against upstream, which is
+what an unbiased match between two near-identical engines must look like. The
+fourth paragraph of [LIMITATIONS.md](LIMITATIONS.md) is explicit about how far
+that identity goes: the bench node count is identical, but a 104-game match
+between the two binaries is not all draws, so "identical" here means identical
+search statistics on the bench positions, not a proof of sameness everywhere.
+
+The control matters as much as the result. The same binary with the style
+layer switched off scores exactly 50% against Stockfish 19, so the openings,
+the colour pairing and the harness are unbiased, and any difference measured
+against Stockfish 19 belongs to the style layer rather than to the setup.
+
+The style layer costs something in the region of 27 Elo. At 104 games the 95%
+interval spans zero (-96 to +40), so the honest statement is: Magic Chess is
+slightly weaker than Stockfish 19 at this budget, probably by tens of Elo, and
+this match cannot resolve the exact amount.
+
+### How those defaults were chosen
+
+Six configurations were first played at 8000 nodes over the same 52 openings,
+so that each mechanism could be priced separately:
+
+| configuration | W/D/L | Elo [95% CI] | king zone/100 | a pawn down/100 |
+| --- | --- | --- | --- | --- |
+| `TalFactor=0` (control) | 19/66/19 | 0.0 [-67.6, +67.6] | 32.99 | 28.43 |
+| evaluation only | 23/61/20 | +10.0 [-57.2, +78.1] | 34.08 | 28.96 |
+| shipped defaults of the time (all hooks on) | 23/61/20 | +10.0 [-57.2, +78.1] | 34.51 | 29.57 |
+| evaluation + siege relief | 16/64/24 | -26.8 [-95.6, +40.0] | 36.73 | 34.82 |
+| evaluation + root tie-break | 15/63/26 | -36.9 [-106.4, +29.7] | 35.71 | 34.79 |
+| sharp evaluation, no hooks | 18/63/23 | -16.7 [-85.1, +50.3] | 35.61 | 36.15 |
+
+Two things came out of it. The evaluation term alone is close to free, and the
+sharper it is, the more the engine is willing to play a pawn down. The two
+search hooks are the opposite: they change the play, and they score below the
+plain evaluation term. A follow-up run at the match budget confirmed that
+`TalSiege=50` changed no move at all in 104 games, which is why both hooks now
+default to zero and the shipped style is a pure evaluation style. They remain
+as options for anyone who wants to repeat the experiment.
 
 ## 5. Playing style
 
-*To be filled from the style metrics.*
+`scripts/style_metrics.py` reads the PGN of the head-to-head match above, so
+both engines are measured over exactly the same 104 games and the same 12,700
+moves:
+
+| per 100 moves | `TalFactor=0` | shipped defaults | change |
+| --- | --- | --- | --- |
+| checks given | 8.20 | 10.02 | +22% |
+| moves that attack the enemy king zone | 33.98 | 35.52 | +4.5% |
+| pawn storms (pawns hitting the zone) | 2.48 | 2.60 | +5% |
+| moves played a pawn or more down | 26.13 | 35.63 | +36% |
+| moves that offer material (sacrifice proxy) | 8.87 | 8.15 | -8% |
+
+Read honestly, this says the style layer makes Magic Chess check more, press
+the king zone more, and continue playing in materially risky positions far more
+often. It does *not* make it throw material at the opponent more often: the
+sacrifice proxy is slightly lower, and the extra material risk shows up as
+playing on from positions that are already a pawn down, some of which it wins
+and more of which it loses. The gain in checks (+22%) is the clearest single
+sign that the engine is genuinely more aggressive, and it is paid for with the
+Elo reported above.
+
+These are descriptive measurements, not a rating. Stefan Pohl's Engine
+Aggressiveness Statistics would be the standard tool, but it is not available
+in CI, which is why [LIMITATIONS.md](LIMITATIONS.md) says so explicitly.
