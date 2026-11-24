@@ -48,10 +48,11 @@ What makes it checkable rather than persuasive:
 MD_CAVEATS = """
 ## How to read the result
 
-The number that matters is the score with its 95% interval. With 600 games an
-interval is roughly ±40 Elo wide at 50%, so "not significant" is the *expected*
-outcome for a style layer that costs a handful of Elo — and it is the honest one.
-That is not a weakness of the measurement: it is what 600 games can resolve.
+The number that matters is the score with its 95% interval. At 600 games and an
+even score that interval is about ±28 Elo, so a layer that costs or gains a
+handful of Elo is *expected* to come out "not significant" — and that is the
+honest answer, not a failure of the measurement. Spending twice the games on the
+same engine pair shrinks the interval by about 30%, not by 100%.
 
 Things this notebook deliberately does **not** claim:
 
@@ -212,10 +213,10 @@ nb = {
 
 md(MD_INTRO)
 code(CELL_SETUP)
-md("## 1. Environment\n\nA Kaggle runner is a shared virtual machine. This shows what it is, so the\nnumbers can be reproduced or dismissed on the facts.")
-code(CELL_ENV)
-md("## 2. Configure the measurement")
+md("## 1. Configure the measurement")
 code(CELL_CONFIG)
+md("## 2. Environment\n\nA Kaggle runner is a shared virtual machine. This shows what it is, so the\nnumbers can be reproduced or dismissed on the facts.")
+code(CELL_ENV)
 md("""## 3. Verify and build
 
 Downloads the release archive and checks it against the published `.sha256`,
