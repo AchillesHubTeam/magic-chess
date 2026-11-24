@@ -515,6 +515,7 @@ class Context:
     def step_openings(self):
         say("== openings (book: %s) ==" % self.cfg["book"])
         import chess
+        import chess.pgn
         positions = []
         if self.cfg["book"] == "8moves":
             archive = download(BOOK_URL, self.work / "8moves_v3.pgn.zip")
