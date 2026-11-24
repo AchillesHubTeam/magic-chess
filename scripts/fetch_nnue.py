@@ -14,7 +14,11 @@ import sys
 import urllib.request
 
 NAME = "nn-1a298aa575a0.nnue"
-URL = "https://tests.stockfishchess.org/api/nn/" + NAME
+URLS = [
+    "https://tests.stockfishchess.org/api/nn/" + NAME,
+    "https://github.com/official-stockfish/networks/raw/master/" + NAME,
+]
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; magic-chess-ci/1.0; +https://github.com/AchillesHubTeam/magic-chess)"}
 SHA256 = "1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2"
 SIZE = 98511183
 
@@ -62,18 +66,31 @@ def main():
             print("existing file is wrong, re-downloading")
 
     tmp = dest + ".part"
-    print("downloading %s" % URL)
-    with urllib.request.urlopen(URL, timeout=120) as response, open(tmp, "wb") as out:
-        while True:
-            block = response.read(1 << 20)
-            if not block:
-                break
-            out.write(block)
+    errors = []
+    for url in URLS:
+        print("downloading %s" % url)
+        try:
+            request = urllib.request.Request(url, headers=HEADERS)
+            with urllib.request.urlopen(request, timeout=180) as response, open(tmp, "wb") as out:
+                while True:
+                    block = response.read(1 << 20)
+                    if not block:
+                        break
+                    out.write(block)
+            verify(tmp)
+            os.replace(tmp, dest)
+            print("installed %s" % dest)
+            return 0
+        except SystemExit as exc:
+            errors.append("%s: %s" % (url, exc))
+        except Exception as exc:  # noqa: BLE001 - report and try the next mirror
+            errors.append("%s: %s" % (url, exc))
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        print("failed, trying the next mirror")
 
-    verify(tmp)
-    os.replace(tmp, dest)
-    print("installed %s" % dest)
-    return 0
+    raise SystemExit("ERROR: could not obtain %s\n  %s" % (NAME, "\n  ".join(errors)))
 
 
 if __name__ == "__main__":
