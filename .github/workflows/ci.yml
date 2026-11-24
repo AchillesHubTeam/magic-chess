@@ -67,13 +67,12 @@ jobs:
       - name: Benchmark (NPS)
         run: src/magic-chess bench 16 1 13 2>&1 | tee bench.txt
 
-      - name: Record the regression baseline (first run only)
-        if: matrix.slow && hashFiles('tests/regression.json') == ''
+      - name: Keep the regression baseline
         uses: actions/upload-artifact@v4
         with:
           name: regression-baseline
           path: tests/regression.json
-          if-no-files-found: warn
+          if-no-files-found: ignore
 
       - name: Upload binary and logs
         uses: actions/upload-artifact@v4
@@ -83,6 +82,7 @@ jobs:
             src/magic-chess
             bench.txt
             tests/results.json
+            tests/regression.json
           if-no-files-found: error
           retention-days: 30
 

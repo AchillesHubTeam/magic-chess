@@ -56,6 +56,7 @@ The network is a Stockfish 19 feature-transformer network with 8 layer stacks
 | component | value |
 | --- | --- |
 | input features | `HalfKAv2_hm` + `FullThreats` + `PP_3Wide` |
+| input dimensions | 86896 |
 | first hidden layer | 1024 (`L1`) |
 | second hidden layer | 32 (`L2`) |
 | third hidden layer | 32 (`L3`) |
@@ -63,9 +64,16 @@ The network is a Stockfish 19 feature-transformer network with 8 layer stacks
 | layer stacks | 8 |
 | PSQT buckets | 8 |
 
-At run time the engine prints the exact tuple it loaded, which is the
-authoritative record for a given binary; see the CI logs of the job that ran
-`tests/run_tests.py`.
+At run time the engine prints exactly what it loaded. The observed line,
+identical on Linux and Windows and under GCC and Clang, is:
+
+```
+info string NNUE evaluation using nn-1a298aa575a0.nnue (109MiB, (86896, 1024, 32, 32, 1))
+```
+
+The tuple is `(input dimensions, first hidden layer, second, third, output)`.
+The `109MiB` figure is the size of the network in memory (padded weights), not
+the size of the file, which is 93.9 MiB.
 
 ## Why the network is not in the repository
 
@@ -75,8 +83,9 @@ Instead:
 
 * the repository contains the pinned URL, size and SHA-256,
 * every build fetches and verifies the file,
-* the release workflow attaches the verified file next to the binaries, so a
-  downloaded release is self-contained.
+* each binary embeds the network, so a downloaded release is self-contained
+  and needs no external file; the release notes record the pinned SHA-256 so a
+  user can re-verify the network independently.
 
 `scripts/fetch_nnue.py --check` verifies an existing copy without downloading
 anything.
