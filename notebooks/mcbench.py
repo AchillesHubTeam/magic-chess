@@ -588,7 +588,8 @@ class Context:
             self.cute,
             "-recover",
             "-maxmoves", str(self.cfg["maxmoves"]),
-            "-openings", "file=%s format=epd order=sequential policy=round" % self.openings_epd,
+            "-openings", "file=%s" % self.openings_epd, "format=epd",
+            "order=sequential", "policy=round",
             # -repeat 2 plays each opening twice and swaps sides after each game,
             # so every position is measured with both colours.
             "-repeat", "2",
