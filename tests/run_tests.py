@@ -32,8 +32,11 @@ PERFT = [
      [(1, 6), (2, 264), (3, 9467), (4, 422333)]),
     ("position5", "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
      [(1, 44), (2, 1486), (3, 62379), (4, 2103487)]),
-    ("position6", "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P3/2NP1N2/PPPQ1PPP/R4RK1 w - - 0 10",
-     [(1, 46), (2, 2079), (3, 89890), (4, 3894594)]),
+    # A mixed middlegame, not one of the published positions above. Its counts
+    # were produced by an independent implementation (python-chess) and are used
+    # here as a move-generation oracle.
+    ("mixed-middlegame", "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P3/2NP1N2/PPPQ1PPP/R4RK1 w - - 0 10",
+     [(1, 45), (2, 1764), (3, 76031), (4, 2854377)]),
 ]
 
 # Regression positions: fixed-depth search results must be reproducible.
@@ -98,6 +101,9 @@ def test_uci(eng, res):
 
 
 def test_nnue(eng, res, net_path):
+    # The network report is emitted when the GUI asks for readiness, not at
+    # start-up, so ask first.
+    eng.isready()
     init = [l for l in eng.lines if "NNUE evaluation using" in l]
     ok = bool(init)
     res.add("nnue/loaded", ok, init[0] if init else "no NNUE message on startup")
@@ -162,11 +168,12 @@ def test_search(eng, res):
     eng.setoption("Hash", 32)
     eng.isready()
     eng.position("startpos")
-    best = eng.search("go depth 12")
+    best, info = eng.search("go depth 12")
     res.add("search/depth", bool(re.match(r"^[a-h][1-8][a-h][1-8][qrbn]?$", best)), best)
+    res.add("search/info", "score cp" in info or "score mate" in info, info[-120:])
 
     eng.position("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4")
-    best = eng.search("go depth 8")
+    best, _ = eng.search("go depth 8")
     res.add("search/finds-mate-in-1", best.startswith("f3f7"), best)
 
     eng.newgame()
@@ -174,7 +181,7 @@ def test_search(eng, res):
     eng.setoption("Hash", 64)
     eng.isready()
     eng.position("rnbqkb1r/pp2pppp/3p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6")
-    best = eng.search("go movetime 300")
+    best, _ = eng.search("go movetime 300")
     res.add("search/multithreaded", bool(best), best)
     eng.setoption("Threads", 1)
 

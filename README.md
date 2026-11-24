@@ -1,161 +1,129 @@
-<div align="center">
+# Magic Chess
 
-  [![Stockfish][stockfish128-logo]][website-link]
+Magic Chess is a free, open-source UCI chess engine with a deliberately
+**attacking, sacrificial playing style**, built on the Stockfish 19 foundation.
 
-  <h3>Stockfish</h3>
-
-  A free and strong UCI chess engine.
-  <br>
-  <strong>[Explore Stockfish docs »][wiki-link]</strong>
-  <br>
-  <br>
-  [Report bug][issue-link]
-  ·
-  [Open a discussion][discussions-link]
-  ·
-  [Discord][discord-link]
-  ·
-  [Blog][website-blog-link]
-
-  [![Build][build-badge]][build-link]
-  [![License][license-badge]][license-link]
-  <br>
-  [![Release][release-badge]][release-link]
-  [![Commits][commits-badge]][commits-link]
-  <br>
-  [![Website][website-badge]][website-link]
-  [![Fishtest][fishtest-badge]][fishtest-link]
-  [![Discord][discord-badge]][discord-link]
-
-</div>
-
-## Overview
-
-[Stockfish][website-link] is a **free and strong UCI chess engine** derived from
-Glaurung 2.1 that analyzes chess positions and computes the optimal moves.
-
-Stockfish **does not include a graphical user interface** (GUI) that is required
-to display a chessboard and to make it easy to input moves. These GUIs are
-developed independently from Stockfish and are available online. **Read the
-documentation for your GUI** of choice for information about how to use
-Stockfish with it.
-
-See also the Stockfish [documentation][wiki-usage-link] for further usage help.
-
-## Files
-
-This distribution of Stockfish consists of the following files:
-
-  * [README.md][readme-link], the file you are currently reading.
-
-  * [Copying.txt][license-link], a text file containing the GNU General Public
-    License version 3.
-
-  * [AUTHORS][authors-link], a text file with the list of authors for the project.
-
-  * [src][src-link], a subdirectory containing the full source code, including a
-    Makefile that can be used to compile Stockfish on Unix-like systems.
-
-  * a file with the .nnue extension, storing the neural network for the NNUE
-    evaluation. Binary distributions will have this file embedded.
-
-## Contributing
-
-__See [Contributing Guide](CONTRIBUTING.md).__
-
-### Donating hardware
-
-Improving Stockfish requires a massive amount of testing. You can donate your
-hardware resources by installing the [Fishtest Worker][worker-link] and viewing
-the current tests on [Fishtest][fishtest-link].
-
-### Improving the code
-
-In the [chessprogramming wiki][programming-link], many techniques used in
-Stockfish are explained with a lot of background information.
-The [section on Stockfish][programmingsf-link] describes many features
-and techniques used by Stockfish. However, it is generic rather than
-focused on Stockfish's precise implementation.
-
-The engine testing is done on [Fishtest][fishtest-link].
-If you want to help improve Stockfish, please read this [guideline][guideline-link]
-first, where the basics of Stockfish development are explained.
-
-Discussions about Stockfish take place these days mainly in the Stockfish
-[Discord server][discord-link]. This is also the best place to ask questions
-about the codebase and how to improve it.
-
-## Compiling Stockfish
-
-Stockfish has support for 32 or 64-bit CPUs, certain hardware instructions,
-big-endian machines such as Power PC, and other platforms.
-
-On Unix-like systems, it should be easy to compile Stockfish directly from the
-source code with the included Makefile in the folder `src`. In general, it is
-recommended to run `make help` to see a list of make targets with corresponding
-descriptions. An example suitable for most Intel and AMD chips:
+It is a complete engine, not a wrapper: it has its own search and evaluation
+changes, its own build, its own test suite and its own release artifacts. It is
+CPU-only, runs on Linux and Windows, supports NNUE and multiple threads, and
+uses exactly the official Stockfish 19 neural network
+(`nn-1a298aa575a0.nnue`), verified by SHA-256 before every build.
 
 ```
+$ ./magic-chess
+Magic Chess 1.0-20261124-9b03998
+id name Magic Chess 1.0-20261124-9b03998
+id author the Magic Chess developers, based on Stockfish 19 by the Stockfish developers
+```
+
+## What Magic Chess is
+
+* **A real engine.** Full UCI, NNUE evaluation, alpha-beta search with all of
+  Stockfish 19's pruning and reduction machinery, Syzygy tablebase support,
+  multi-threaded search, Linux and Windows binaries.
+* **A stylistic engine.** A bounded "Talon" layer rewards attacking potential
+  in the evaluation, relieves late-move reductions when a siege is under way,
+  and breaks near-equal root ties toward the move that improves the attack.
+  The result is an engine that sacrifices material for initiative when the
+  position justifies it, and defends properly when it does not.
+* **Auditable.** With `TalFactor=0` the engine is search-for-search and
+  evaluation-for-evaluation Stockfish 19. CI proves it by building upstream
+  Stockfish at tag `sf_19` and comparing bench node counts.
+
+## What Magic Chess is not
+
+* It is **not** a random-sacrifice engine. Every style term is bounded,
+  scaled by material, and subtracted when the opponent has the stronger
+  attack.
+* It is **not** a Stockfish wrapper or a book. There is no opening book, no
+  tablebase cheating, and no move selection borrowed from another engine.
+* It is **not** claimed to be stronger than Stockfish 19. The goal is a
+  distinct, intelligent attacking style at a small, measured cost in Elo.
+
+## The style in one page
+
+For each side the engine computes a cheap, bitboard-based *attacking
+potential*: which squares of the enemy king zone the side's pawns, knights,
+bishops, rooks and queen cover, which pieces attack the king square directly,
+whether lines through the king are open, and how many flight squares the king
+has left. That raw signal passes through a super-linear curve, so a small
+attack is nearly free and a serious attack is worth a lot. The term is then
+
+* **bounded** to `[-180, +220]` centipawns,
+* **symmetrised** — the opponent's attack is subtracted, so the engine
+  defends as willingly as it attacks,
+* **compensated** — part of a material deficit (at most half) can be paid for
+  by attacking potential, never more,
+* **optional** — six UCI options, all defaulting to the tuned values.
+
+Three places in the search know about it: the evaluation (the term above),
+late-move reductions (a siege in progress is searched deeper), and the choice
+among near-equal root moves (ties break toward the attack).
+
+See [docs/STYLE.md](docs/STYLE.md) for the exact formulas and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it is wired into
+Stockfish 19's search.
+
+## UCI options
+
+| Option | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `TalFactor` | 100 | 0-200 | Master gain of the style layer. `0` disables it completely. |
+| `TalAttack` | 100 | 0-200 | Weight of the attacking-potential term. |
+| `TalSacrifice` | 100 | 0-200 | Weight of the material-compensation term. |
+| `TalSiege` | 100 | 0-200 | How strongly a siege relieves late-move reductions. |
+| `TalRoot` | 100 | 0-200 | How strongly near-equal root moves are reordered toward the attack. |
+| `TalWindow` | 12 | 0-50 | Root reordering window in centipawns. |
+
+All normal Stockfish 19 options (`Threads`, `Hash`, `MultiPV`, `EvalFile`,
+`Skill Level`, `UCI_Chess960`, `SyzygyPath`, ...) are present and unchanged.
+
+## Building
+
+```sh
 cd src
-make -j profile-build
+python3 ../scripts/fetch_nnue.py     # downloads and verifies the SF19 network
+make -j build ARCH=x86-64-avx2       # Linux
+make -j build ARCH=x86-64-avx2 COMP=mingw   # Windows cross-build
 ```
 
-Detailed compilation instructions for all platforms can be found in our
-[documentation][wiki-compile-link]. Our wiki also has information about
-the [UCI commands][wiki-uci-link] supported by Stockfish.
+The executable is `src/magic-chess` (`src/magic-chess.exe` on Windows).
+See [docs/BUILD.md](docs/BUILD.md) for every architecture and toolchain.
 
-## Terms of use
+## Verification
 
-Stockfish is free and distributed under the
-[**GNU General Public License version 3**][license-link] (GPL v3). Essentially,
-this means you are free to do almost exactly what you want with the program,
-including distributing it among your friends, making it available for download
-from your website, selling it (either by itself or as part of some bigger
-software package), or using it as the starting point for a software project of
-your own.
+Everything in this repository is verified by GitHub Actions on public
+runners; nothing is compiled or benchmarked on the machine that edited the
+sources. The workflows check, among other things:
 
-The only real limitation is that whenever you distribute Stockfish in some way,
-you MUST always include the license and the full source code (or a pointer to
-where the source code can be found) to generate the exact binary you are
-distributing. If you make any changes to the source code, these changes must
-also be made available under GPL v3.
+* the network's size and SHA-256, and that the network is embedded in the
+  produced binary,
+* perft 1-5 on the standard positions, exactly matching published counts,
+* UCI handshake, option list, search, and multi-threaded search,
+* bench determinism, and `TalFactor=0` reproducing Stockfish 19 node counts,
+* a mate suite, a fixed-depth regression suite,
+* Elo matches against Stockfish 19 with PGNs, logs and a measured style
+  comparison.
 
-## Acknowledgements
+See [docs/TESTING.md](docs/TESTING.md) and
+[docs/ELO_TESTING.md](docs/ELO_TESTING.md).
 
-Stockfish uses neural networks trained on [data provided by the Leela Chess Zero
-project][lc0-data-link], which is made available under the [Open Database License][odbl-link] (ODbL).
+## Repository layout
 
+```
+src/            the engine (Stockfish 19 layout, plus src/magic/)
+src/magic/      the Tal style layer: tal.h, tal.cpp
+tests/          UCI test harness, perft and mate suites, regression data
+scripts/        network fetch/verify, match runner, style metrics, UCI driver
+docs/           architecture, style, build, testing, provenance, research
+.github/        the CI and match workflows
+```
 
-[authors-link]:       https://github.com/official-stockfish/Stockfish/blob/master/AUTHORS
-[build-link]:         https://github.com/official-stockfish/Stockfish/actions/workflows/stockfish.yml
-[commits-link]:       https://github.com/official-stockfish/Stockfish/commits/master
-[discord-link]:       https://discord.gg/GWDRS3kU6R
-[issue-link]:         https://github.com/official-stockfish/Stockfish/issues/new?assignees=&labels=&template=BUG-REPORT.yml
-[discussions-link]:   https://github.com/official-stockfish/Stockfish/discussions/new
-[fishtest-link]:      https://tests.stockfishchess.org/tests
-[guideline-link]:     https://github.com/official-stockfish/fishtest/wiki/Creating-my-first-test
-[license-link]:       https://github.com/official-stockfish/Stockfish/blob/master/Copying.txt
-[programming-link]:   https://www.chessprogramming.org/Main_Page
-[programmingsf-link]: https://www.chessprogramming.org/Stockfish
-[readme-link]:        https://github.com/official-stockfish/Stockfish/blob/master/README.md
-[release-link]:       https://github.com/official-stockfish/Stockfish/releases/latest
-[src-link]:           https://github.com/official-stockfish/Stockfish/tree/master/src
-[stockfish128-logo]:  https://stockfishchess.org/images/logo/icon_128x128.png
-[uci-link]:           https://backscattering.de/chess/uci/
-[website-link]:       https://stockfishchess.org
-[website-blog-link]:  https://stockfishchess.org/blog/
-[wiki-link]:          https://github.com/official-stockfish/Stockfish/wiki
-[wiki-compile-link]:  https://github.com/official-stockfish/Stockfish/wiki/Compiling-from-source
-[wiki-uci-link]:      https://github.com/official-stockfish/Stockfish/wiki/UCI-&-Commands
-[wiki-usage-link]:    https://github.com/official-stockfish/Stockfish/wiki/Download-and-usage
-[worker-link]:        https://github.com/official-stockfish/fishtest/wiki/Running-the-worker
-[lc0-data-link]:      https://storage.lczero.org/files/training_data
-[odbl-link]:          https://opendatacommons.org/licenses/odbl/odbl-10.txt
+## License and attribution
 
-[build-badge]:        https://img.shields.io/github/actions/workflow/status/official-stockfish/Stockfish/stockfish.yml?branch=master&style=for-the-badge&label=stockfish&logo=github
-[commits-badge]:      https://img.shields.io/github/commits-since/official-stockfish/Stockfish/latest?style=for-the-badge
-[discord-badge]:      https://img.shields.io/discord/435943710472011776?style=for-the-badge&label=discord&logo=Discord
-[fishtest-badge]:     https://img.shields.io/website?style=for-the-badge&down_color=red&down_message=Offline&label=Fishtest&up_color=success&up_message=Online&url=https%3A%2F%2Ftests.stockfishchess.org%2Ftests%2Ffinished
-[license-badge]:      https://img.shields.io/github/license/official-stockfish/Stockfish?style=for-the-badge&label=license&color=success
-[release-badge]:      https://img.shields.io/github/v/release/official-stockfish/Stockfish?style=for-the-badge&label=official%20release
-[website-badge]:      https://img.shields.io/website?style=for-the-badge&down_color=red&down_message=Offline&label=website&up_color=success&up_message=Online&url=https%3A%2F%2Fstockfishchess.org
+Magic Chess is a derivative work of Stockfish 19 and is distributed under the
+**GNU General Public License v3.0**. See [Copying.txt](Copying.txt) for the
+license text, [AUTHORS](AUTHORS) for the Stockfish authors, and
+[licenses/UPSTREAM.md](licenses/UPSTREAM.md) for the exact upstream commit and
+the list of changes. The neural network's provenance is documented in
+[docs/NNUE.md](docs/NNUE.md).

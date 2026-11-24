@@ -1,0 +1,153 @@
+# The Tal style layer
+
+Magic Chess tries to play like Mikhail Tal: attack the king, accept material
+risk when the attack is real, and defend accurately when the opponent is the
+one attacking. This document describes exactly how that is implemented and why
+it does not turn into random sacrifices.
+
+Everything here lives in `src/magic/tal.{h,cpp}` and is wired into the engine
+in three places (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+
+## 1. Attacking potential
+
+For both colours, in a single pass, the engine computes a small "pressure"
+record for the side to move and its opponent.
+
+**Zone coverage.** The king zone is the eight squares around the enemy king.
+Every pawn, knight, bishop, rook and queen of the attacking side contributes
+the number of zone squares it covers, weighted by piece type:
+
+| attacker | weight per covered zone square |
+| --- | --- |
+| pawn | 2 |
+| knight | 3 |
+| bishop | 3 |
+| rook | 4 |
+| queen | 6 |
+
+**Direct attackers.** Every piece of the attacking side that attacks the enemy
+king square itself counts 9. This is the sharpest single signal available, so
+it is weighted accordingly.
+
+**Lines.** A rook or queen on a line through the king adds 7 (rook/queen) or 6
+(bishop/queen), an enemy king with no pawn of its own on its file adds 5, and a
+completely open king file adds a further 4.
+
+These are summed into `units`, a cheap integer. A typical quiet middlegame
+position scores 0-20, a normal attacking position 35-55, a crushing attack
+80-100.
+
+**Exposure.** The number of king flight squares that the attacking side does
+not control maps to a bonus: 0 free squares +26, 1 +18, 2 +8, and a king with
+5 or more free squares -6. The last term matters: a snug king should not be
+rewarded for "attacking potential" that cannot be converted.
+
+## 2. The attacking curve
+
+The raw units pass through a deliberately super-linear curve:
+
+```
+attack(u) = 0                                if u <= 14
+          = min(115, (u - 14)^2 / 58)        otherwise        [centipawns]
+```
+
+This is the heart of the style. A small attack is free, so ordinary
+positional play is untouched. A serious attack grows quadratically, so the
+engine prefers positions with real attacking potential even at a material
+cost. The curve is clamped at 115 cp so that no style term can ever decide a
+game on its own.
+
+## 3. Material compensation
+
+Tal sacrificed material when the attack was worth it, and Magic Chess does the
+same, but with hard limits:
+
+```
+compensation = 0                                     if units < 30 or material deficit <= 0
+             = min(deficit_cp / 2, (units - 24) * 3) otherwise
+```
+
+Two properties are deliberate:
+
+* **At most half the deficit.** The engine can be tempted by an attack, but it
+  can never value a piece as free. A queen sacrifice for a strong attack is
+  still scored as being down a queen by at least half its value.
+* **Only for real attacks.** Below 30 units of pressure, compensation is
+  exactly zero, so the engine will not give away material for a vague
+  initiative.
+
+The term is applied to both sides, so an opponent who is down material while
+attacking is credited in exactly the same way. The engine therefore defends
+against Tal-style compensation as accurately as it uses it.
+
+## 4. Putting it together
+
+```
+attackTerm  = attack(units_me) + exposure_me
+defenceTerm = (attack(units_them) + max(0, exposure_them)) * 3 / 4
+compTerm    = compensation(me) - compensation(them)
+
+bonus_cp = (attackTerm - defenceTerm) * TalAttack   / 100
+         + compTerm                  * TalSacrifice / 100
+bonus_cp = bonus_cp * TalFactor / 100
+bonus_cp = clamp(bonus_cp, -180, +220)
+```
+
+and then converted to Stockfish internal units (`bonus_cp * 208 / 100`, because
+Stockfish 19 values a pawn at 208 internally) and added to the NNUE evaluation
+before the fifty-move-rule damping.
+
+The defence term is scaled by 3/4 rather than 1 so the engine leans toward
+attack without becoming reckless: a slightly weaker attack on our own king is
+a risk to be weighed, not a veto.
+
+## 5. Search cooperation
+
+An evaluation term alone changes what the engine *likes*. Two search changes
+change what it *plays*.
+
+**Siege relief (late-move reductions).** A position is a *siege* when the side
+to move attacks the enemy king with at least two pieces, or with one piece
+while still holding the queen. In a siege, non-capture non-check moves are
+reduced by `720 * TalSiege * TalFactor / 10000` in Stockfish's 1/1024-ply
+reduction units, i.e. about 0.7 plies at the default settings. Attacking moves
+are therefore searched deeper, which is exactly where a sacrifice is either
+proven or refuted.
+
+**Root tie-break.** At the root, among moves whose score is within
+`TalWindow` centipawns of the best move, the engine prefers the move that
+leaves the strongest attack, by the same scoring function used for the
+evaluation term. The best move is only reordered to the front when it is
+genuinely near-equal (the window defaults to 12 cp), the search is not a
+multi-PV search, and no score is decisive or tablebase-derived. This is a
+tie-break, not a replacement for the search: it can only choose among moves the
+search already considers equally good.
+
+## 6. Why this is not "random sacrifices"
+
+* Every term is bounded, and the material term can recover at most half of a
+  deficit.
+* Compensation requires 30+ units of attacking pressure; below that the term
+  is exactly zero.
+* The opponent's attack is subtracted, so giving material away for nothing is
+  punished twice: once by the material deficit and once by the opponent's
+  attack.
+* The search still has the last word. The evaluation shifts preferences;
+  alpha-beta still refutes a move that loses by force.
+* With `TalFactor=0` every one of these terms disappears, and CI verifies that
+  the engine then reproduces Stockfish 19's bench node counts exactly.
+
+## 7. Options
+
+| option | default | what it does |
+| --- | --- | --- |
+| `TalFactor` | 100 | master gain; 0 turns the layer off |
+| `TalAttack` | 100 | scales the attacking term and the defence term |
+| `TalSacrifice` | 100 | scales the material-compensation term |
+| `TalSiege` | 100 | scales the late-move-reduction relief |
+| `TalRoot` | 100 | scales the root tie-break gain |
+| `TalWindow` | 12 | root tie-break window in centipawns |
+
+All values are integers in 0-200 except `TalWindow` (0-50). Every option is
+read into a process-wide knob struct when it changes, so changing an option
+through UCI takes effect immediately, without a restart.

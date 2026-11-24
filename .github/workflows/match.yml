@@ -1,0 +1,185 @@
+name: Matches
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "Rounds (each round is two games, one per colour)"
+        default: "100"
+      nodes:
+        description: "Nodes per move"
+        default: "15000"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - ".github/workflows/match.yml"
+
+permissions:
+  contents: read
+
+env:
+  NET_NAME: nn-1a298aa575a0.nnue
+  SF19_COMMIT: edb0d9db6731067ec50ce619ff372b463bc4dd5d
+
+jobs:
+  vs-stockfish:
+    name: magic-chess-vs-stockfish-19
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install python-chess (test-only dependency)
+        run: python -m pip install --quiet chess
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Build Magic Chess
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Fetch and build the reference Stockfish 19
+        run: |
+          git clone --quiet --depth 1 --branch sf_19 https://github.com/official-stockfish/Stockfish.git sf19
+          test "$(git -C sf19 rev-parse HEAD)" = "$SF19_COMMIT"
+          cp "src/$NET_NAME" "sf19/src/$NET_NAME"
+          make -C sf19/src -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Play the match
+        run: |
+          python3 scripts/match.py \
+            --a-cmd src/magic-chess --a-name "Magic Chess" \
+            --a-opt Threads=1 --a-opt Hash=64 \
+            --b-cmd sf19/src/stockfish --b-name "Stockfish 19" \
+            --b-opt Threads=1 --b-opt Hash=64 \
+            --nodes "${{ github.event.inputs.nodes || 15000 }}" \
+            --rounds "${{ github.event.inputs.rounds || 100 }}" \
+            --concurrency 2 --seed 20260101 \
+            --pgn match-vs-sf19.pgn --json match-vs-sf19.json
+
+      - name: Measure playing style
+        run: |
+          python3 scripts/style_metrics.py match-vs-sf19.pgn --json-out style-vs-sf19.json | tee style-vs-sf19.txt
+
+      - name: Summarise
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("match-vs-sf19.json"))
+          s = json.load(open("style-vs-sf19.json"))
+          print("## Magic Chess vs Stockfish 19")
+          print("")
+          print("Fixed %d nodes per move, %d games, %d threads each, 64 MiB hash."
+                % (m["budget"]["amount"], m["games"], 1))
+          print("")
+          print("| result | value |")
+          print("| --- | --- |")
+          print("| %s wins / draws / losses | %d / %d / %d |" % (m["a"], m["wins"], m["draws"], m["losses"]))
+          print("| score | %.1f%% |" % (100 * m["score"]))
+          print("| Elo difference | %+.1f [%+.1f, %+.1f] (95%%) |" % (m["elo"], m["elo_low"], m["elo_high"]))
+          print("")
+          print("| style metric | Magic Chess | Stockfish 19 |")
+          print("| --- | --- | --- |")
+          a = s["engines"].get("Magic Chess", {})
+          b = s["engines"].get("Stockfish 19", {})
+          for key, label in (("checks_per_100_moves", "checks per 100 moves"),
+                             ("king_zone_moves_per_100", "king-zone attacks per 100 moves"),
+                             ("pawn_storm_per_100", "pawn storms per 100 moves"),
+                             ("deficit_moves_per_100", "moves played a pawn or more down per 100"),
+                             ("deficit_games_pct", "% of games a pawn or more down"),
+                             ("deficit_wins", "wins from a material-deficit game")):
+              print("| %s | %.2f | %.2f |" % (label, a.get(key, 0), b.get(key, 0)))
+          PY
+
+      - name: Upload the match
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-vs-stockfish-19
+          path: |
+            match-vs-sf19.pgn
+            match-vs-sf19.json
+            style-vs-sf19.json
+            style-vs-sf19.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  style-ablation:
+    name: style-ablation
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install python-chess (test-only dependency)
+        run: python -m pip install --quiet chess
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Build Magic Chess
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=gcc
+
+      - name: Play the style ablation (TalFactor 100 against TalFactor 0)
+        run: |
+          python3 scripts/match.py \
+            --a-cmd src/magic-chess --a-name "Magic Chess (TalFactor=100)" \
+            --a-opt Threads=1 --a-opt Hash=64 --a-opt TalFactor=100 \
+            --b-cmd src/magic-chess --b-name "Magic Chess (TalFactor=0)" \
+            --b-opt Threads=1 --b-opt Hash=64 --b-opt TalFactor=0 \
+            --nodes "${{ github.event.inputs.nodes || 15000 }}" \
+            --rounds "${{ github.event.inputs.rounds || 100 }}" \
+            --concurrency 2 --seed 20260102 \
+            --pgn match-ablation.pgn --json match-ablation.json
+
+      - name: Measure playing style
+        run: |
+          python3 scripts/style_metrics.py match-ablation.pgn --json-out style-ablation.json | tee style-ablation.txt
+
+      - name: Summarise
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("match-ablation.json"))
+          print("## Style ablation: TalFactor=100 vs TalFactor=0")
+          print("")
+          print("| result | value |")
+          print("| --- | --- |")
+          print("| style wins / draws / losses | %d / %d / %d |" % (m["wins"], m["draws"], m["losses"]))
+          print("| Elo difference | %+.1f [%+.1f, %+.1f] (95%%) |" % (m["elo"], m["elo_low"], m["elo_high"]))
+          PY
+
+      - name: Upload the ablation
+        uses: actions/upload-artifact@v4
+        with:
+          name: match-style-ablation
+          path: |
+            match-ablation.pgn
+            match-ablation.json
+            style-ablation.json
+            style-ablation.txt
+          if-no-files-found: error
+          retention-days: 90
