@@ -568,7 +568,10 @@ class Context:
                 board = chess.Board(fen)
                 if board.is_game_over():
                     continue
-                out.write(" ".join(fields[:4]) + " ;\n")
+                # cutechess's EPD reader wants four FEN fields and no bare ";"
+                # (a semicolon is only valid after an opcode), and it takes the
+                # end of the line as the end of the record.
+                out.write(" ".join(fields[:4]) + "\n")
         lines_written = [l for l in dest.read_text().splitlines() if l.strip()]
         for line in lines_written:
             chess.Board(" ".join(line.rstrip(" ;").split()[:4]) + " 0 1")
