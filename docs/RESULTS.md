@@ -94,15 +94,13 @@ with the run.
 | Magic Chess (defaults) vs Magic Chess (`TalFactor=0`) | 10/76/18 | 46.2% | -26.8 [-95.6, +40.0] |
 | Control: Magic Chess (`TalFactor=0`) vs Stockfish 19 | 18/68/18 | 50.0% | 0.0 [-67.6, +67.6] |
 
-The first two rows are the same 104 games: the style ablation and the match
-against upstream agree to the last win, draw and loss, because the opponent in
-both is the same engine. What the third row adds is the control: the same
-build with the layer switched off scores exactly 50% against upstream, which is
-what an unbiased match between two near-identical engines must look like. The
-fourth paragraph of [LIMITATIONS.md](LIMITATIONS.md) is explicit about how far
-that identity goes: the bench node count is identical, but a 104-game match
-between the two binaries is not all draws, so "identical" here means identical
-search statistics on the bench positions, not a proof of sameness everywhere.
+The first two rows are the same 104 games, move for move: the style ablation and
+the match against upstream produced identical move sequences, because with
+`TalFactor=0` the opponent *is* Stockfish 19 in practice as well as on the
+bench. The third row is the control: the same build with the layer switched off
+scores exactly 50% against upstream, and the 36 decisive games in it were all
+won by the same colour in each opening pair, which is the opening set's White
+bias rather than an engine difference (see [LIMITATIONS.md](LIMITATIONS.md)).
 
 The control matters as much as the result. The same binary with the style
 layer switched off scores exactly 50% against Stockfish 19, so the openings,

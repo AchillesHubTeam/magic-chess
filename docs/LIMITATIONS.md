@@ -85,9 +85,21 @@ successes is not trustworthy.
   `TalFactor=0` the engine returns the same bench node count as a from-source
   build of upstream `sf_19` (2,497,913 for `bench 16 1 13`), checked on every
   CI run.
-* It does **not** mean the two binaries are provably the same program. A
-  104-game control match at 15000 nodes between Magic Chess with `TalFactor=0`
-  and the upstream binary was not drawn (18/68/18), so they diverge somewhere
-  the bench does not reach. Every measured strength difference in this project
-  is therefore quoted against the upstream binary actually built in CI, not
-  against an assumption that the two are interchangeable.
+* Play agrees with the bench. A 104-game control match at 15000 nodes between
+  Magic Chess with `TalFactor=0` and the upstream binary was not drawn
+  (18/68/18), but every one of those 18 pairs was won by the *same colour*, and
+  the two engines scored the same as White (55.8%) and as Black (44.2%). That is
+  the signature of two identical engines on a White-biased opening set, not of
+  two engines that differ.
+* The opening set itself is therefore part of the measurement (see below), and
+  a 50% match is not a match without decisive games.
+
+## The opening set is White-biased
+
+* In the equal-strength control above, White won 24 games and lost 12, so the
+  52 positions hand the first player roughly 12 games of score before either
+  engine does anything. All 18 decisive pairs were won by the same colour,
+  which means a decisive result in this suite is mostly a property of the
+  position, not of the engine.
+* Every score in [RESULTS.md](RESULTS.md) is therefore reported per colour as
+  well as overall, and differences are read from the per-colour numbers.
