@@ -21,6 +21,12 @@ by the engine author.
 *Run all*. On a 4-core CPU session the whole notebook takes roughly 25–40 minutes:
 about 10 for the two builds, about 4 per 100 games.
 
+**Access.** While `AchillesHubTeam/magic-chess` is private, the notebook needs a
+GitHub token: on Kaggle, *Add-ons → Secrets* → add `GITHUB_TOKEN` with read access
+to the repository, and the first cell picks it up automatically. Public repository,
+no token needed — and a public repository is also the only way somebody else can
+re-run this run.
+
 What makes it checkable rather than persuasive:
 
 1. Every input is pinned by commit or by tag, and every download is verified by
@@ -68,25 +74,60 @@ openings, for a direct comparison with the numbers in `docs/RESULTS.md`).
 CELL_SETUP = """
 # One module holds all the logic. It lives in the same repository, so this notebook
 # stays readable and the logic can be tested in CI before anyone runs it here.
-import importlib, subprocess, sys, hashlib
+import hashlib, os, subprocess, sys, urllib.error, urllib.request
 from pathlib import Path
 
+REPO = "AchillesHubTeam/magic-chess"
 WORK = Path("/kaggle/working") if Path("/kaggle/working").is_dir() else Path.cwd()
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "python-chess"], check=True)
+
+
+def github_token():
+    # A token is only needed while the repository is private.
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        return token
+    try:  # Kaggle: Add-ons -> Secrets -> add GITHUB_TOKEN
+        from kaggle_secrets import UserSecretsClient
+        return UserSecretsClient().get_secret("GITHUB_TOKEN")
+    except Exception:
+        return None
+
+
+def fetch_module():
+    # Download notebooks/mcbench.py, anonymously or with a token.
+    path = "notebooks/mcbench.py"
+    token = github_token()
+    headers = {"User-Agent": "magic-chess-benchmark"}
+    url = "https://raw.githubusercontent.com/%s/main/%s" % (REPO, path)
+    if token:
+        os.environ["GITHUB_TOKEN"] = token          # mcbench picks it up from here
+        headers["Authorization"] = "Bearer " + token
+        headers["Accept"] = "application/vnd.github.raw"
+        url = "https://api.github.com/repos/%s/contents/%s?ref=main" % (REPO, path)
+    target = WORK / "mcbench.py"
+    print("fetching", url.split("?")[0])
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response:
+            target.write_bytes(response.read())
+    except urllib.error.HTTPError as error:
+        raise SystemExit(
+            "Could not download mcbench.py (HTTP %d). "
+            "If %s is private, add a GitHub token on Kaggle "
+            "(Add-ons -> Secrets -> GITHUB_TOKEN, with read access to this repository) "
+            "and re-run this cell." % (error.code, REPO))
+    return target
+
 
 try:
     import mcbench
 except ImportError:
-    url = "https://raw.githubusercontent.com/AchillesHubTeam/magic-chess/main/notebooks/mcbench.py"
-    target = WORK / "mcbench.py"
-    print("fetching", url)
-    import urllib.request
-    with urllib.request.urlopen(url, timeout=120) as response:
-        target.write_bytes(response.read())
     sys.path.insert(0, str(WORK))
+    fetch_module()
     import mcbench
 
 print("mcbench", mcbench.MAGIC_TAG, "pinned stockfish", mcbench.SF_COMMIT[:12])
+print("repository access:", "token" if github_token() else "anonymous")
 print("module sha256", hashlib.sha256(Path(mcbench.__file__).read_bytes()).hexdigest())
 """
 

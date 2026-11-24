@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 45
     env:
       WORK: ${{ github.workspace }}/.mcbench
+      # The repository is private, so the notebook's authenticated path is the one
+      # that has to work; this runs exactly the code Kaggle would run.
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +41,9 @@ jobs:
           key: nnue-nn-1a298aa575a0
 
       - name: Smoke test (2 openings, 1000 nodes/move)
-        run: python notebooks/mcbench.py smoke --work "$WORK" 2>&1 | tee smoke.log
+        run: |
+          set -euo pipefail
+          python notebooks/mcbench.py smoke --work "$WORK" 2>&1 | tee smoke.log
 
       - name: Show the games
         if: always()

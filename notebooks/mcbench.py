@@ -39,6 +39,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -132,14 +133,16 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def download(url, dest, expected_sha=None, timeout=600):
+def download(url, dest, expected_sha=None, timeout=600, headers=None):
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and expected_sha and sha256(dest) == expected_sha:
         say("  already present and verified: %s" % dest.name)
         return dest
     say("  GET %s" % url)
-    request = urllib.request.Request(url, headers=UA)
+    sent = dict(UA)
+    sent.update(headers or {})
+    request = urllib.request.Request(url, headers=sent)
     partial = dest.with_suffix(dest.suffix + ".part")
     with urllib.request.urlopen(request, timeout=timeout) as response, open(partial, "wb") as out:
         shutil.copyfileobj(response, out, 1 << 20)
@@ -218,13 +221,17 @@ def git_head(path):
 class Context:
     """Holds every path and fact the benchmark depends on."""
 
-    def __init__(self, work=None, **overrides):
+    def __init__(self, work=None, token=None, **overrides):
         base = Path(work or ("/kaggle/working" if Path("/kaggle/working").is_dir() else Path.cwd()))
         self.work = (base / "mcbench").resolve()
         self.cfg = dict(DEFAULTS)
         self.cfg.update({k: v for k, v in overrides.items() if v is not None})
         self.arch = detect_arch()
+        self.token = token or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         self.facts = {}
+        self.headers = dict(UA)
+        if self.token:
+            self.headers["Authorization"] = "Bearer " + self.token
         self.work.mkdir(parents=True, exist_ok=True)
 
     # -- paths ----------------------------------------------------------
@@ -276,18 +283,69 @@ class Context:
             say("  WARNING: less than 6 GiB free; the builds need about 3 GiB")
         return self.facts
 
+    def git_auth(self):
+        """Git has to carry the token itself when the repository is private."""
+        if not self.token:
+            return []
+        return ["-c", "http.extraheader=Authorization: Bearer " + self.token]
+
+    # -- release access ---------------------------------------------------
+
+    def release_asset(self, name):
+        """Look the asset up in the GitHub API (needed when the repo is private)."""
+        url = "https://api.github.com/repos/%s/releases/tags/%s" % (REPO, MAGIC_TAG)
+        request = urllib.request.Request(url, headers=self.headers)
+        with urllib.request.urlopen(request, timeout=180) as response:
+            payload = json.loads(response.read().decode())
+        for asset in payload.get("assets", []):
+            if asset["name"] == name:
+                return asset["id"]
+        raise RuntimeError("release %s has no asset %s" % (MAGIC_TAG, name))
+
+    def release_url(self, name):
+        if self.token:
+            return "https://api.github.com/repos/%s/releases/assets/%d" % (REPO, self.release_asset(name))
+        return "https://github.com/%s/releases/download/%s/%s" % (REPO, MAGIC_TAG, name)
+
+    def release_headers(self, name):
+        if not self.token:
+            return None
+        sent = dict(self.headers)
+        sent["Accept"] = "application/octet-stream"
+        return sent
+
+    def step_access(self):
+        say("== repository access ==")
+        if self.token:
+            self.facts["github_access"] = "token"
+            say("  using a GitHub token from the environment (private or public repo)")
+            return "token"
+        try:
+            probe = urllib.request.Request("https://api.github.com/repos/%s" % REPO, headers=UA)
+            with urllib.request.urlopen(probe, timeout=60) as response:
+                json.loads(response.read().decode())
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(
+                "cannot read %s anonymously (HTTP %d). If the repository is private, a\n"
+                "token is required: set GITHUB_TOKEN in the environment, or add a Kaggle\n"
+                "secret named GITHUB_TOKEN (Add-ons -> Secrets)." % (REPO, error.code))
+        self.facts["github_access"] = "anonymous (public repository)"
+        say("  anonymous access works (public repository)")
+        return "anonymous"
+
     # -- step 2: the published Magic Chess binary ------------------------
 
     def step_magic_release(self):
         say("== Magic Chess release binary (%s) ==" % MAGIC_TAG)
         asset = ASSETS[self.arch]
-        base = "https://github.com/%s/releases/download/%s/" % (REPO, MAGIC_TAG)
 
         # The release publishes a .sha256 next to every archive; use it, not a
         # hardcoded digest, so the check is against what the project published.
-        sums = download(base + asset + ".sha256", self.work / "magic.sha256")
+        sums = download(self.release_url(asset + ".sha256"), self.work / "magic.sha256",
+                        headers=self.release_headers(asset + ".sha256"))
         expected = sums.read_text().split()[0].strip().lower()
-        archive = download(base + asset, self.work / asset, expected_sha=expected)
+        archive = download(self.release_url(asset), self.work / asset, expected_sha=expected,
+                           headers=self.release_headers(asset))
 
         target = self.release_dir
         if target.exists():
@@ -312,9 +370,11 @@ class Context:
         if not (self.magic_src / "src" / "Makefile").exists():
             if self.magic_src.exists():
                 shutil.rmtree(self.magic_src)
-            must(run(["git", "clone", "--quiet", "--depth", "1", "--branch", MAGIC_TAG,
-                      "https://github.com/%s.git" % REPO, self.magic_src], timeout=600,
-                     quiet=True), "clone magic-chess")
+            must(run(["git"] + self.git_auth() + ["clone", "--quiet", "--depth", "1",
+                                                 "--branch", MAGIC_TAG,
+                                                 "https://github.com/%s.git" % REPO,
+                                                 self.magic_src], timeout=600, quiet=True),
+                 "clone magic-chess")
         self.facts["magic_commit"] = git_head(self.magic_src)
 
         if not (self.sf_src / "src" / "Makefile").exists():
@@ -794,6 +854,7 @@ def _context_methods():
 def prepare(self):
     """Everything that must be true before a game is played."""
     self.step_env()
+    self.step_access()
     self.magic_release = self.step_magic_release()
     self.step_sources()
     self.step_nnue()
