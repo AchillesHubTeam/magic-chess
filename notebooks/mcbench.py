@@ -29,6 +29,7 @@ or, for a two-minute end-to-end self test:
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -283,11 +284,16 @@ class Context:
             say("  WARNING: less than 6 GiB free; the builds need about 3 GiB")
         return self.facts
 
-    def git_auth(self):
-        """Git has to carry the token itself when the repository is private."""
+    def git_env(self):
+        """Credentials for git, passed through the environment so they never get echoed."""
         if not self.token:
-            return []
-        return ["-c", "http.extraheader=Authorization: Bearer " + self.token]
+            return None
+        pair = ("x-access-token:" + self.token).encode()
+        env = dict(os.environ)
+        env["GIT_CONFIG_COUNT"] = "1"
+        env["GIT_CONFIG_KEY_0"] = "http.extraheader"
+        env["GIT_CONFIG_VALUE_0"] = "Authorization: Basic " + base64.b64encode(pair).decode()
+        return env
 
     # -- release access ---------------------------------------------------
 
@@ -370,11 +376,9 @@ class Context:
         if not (self.magic_src / "src" / "Makefile").exists():
             if self.magic_src.exists():
                 shutil.rmtree(self.magic_src)
-            must(run(["git"] + self.git_auth() + ["clone", "--quiet", "--depth", "1",
-                                                 "--branch", MAGIC_TAG,
-                                                 "https://github.com/%s.git" % REPO,
-                                                 self.magic_src], timeout=600, quiet=True),
-                 "clone magic-chess")
+            must(run(["git", "clone", "--quiet", "--depth", "1", "--branch", MAGIC_TAG,
+                      "https://github.com/%s.git" % REPO, self.magic_src], timeout=600,
+                     quiet=True, env=self.git_env()), "clone magic-chess")
         self.facts["magic_commit"] = git_head(self.magic_src)
 
         if not (self.sf_src / "src" / "Makefile").exists():
