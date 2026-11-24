@@ -101,21 +101,20 @@ def test_uci(eng, res):
 
 
 def test_nnue(eng, res, net_path):
-    # The network report is emitted when the GUI asks for readiness, not at
-    # start-up, so ask first.
-    eng.isready()
-    init = [l for l in eng.lines if "NNUE evaluation using" in l]
-    ok = bool(init)
-    res.add("nnue/loaded", ok, init[0] if init else "no NNUE message on startup")
-    if ok:
-        res.add("nnue/expected-net", "nn-1a298aa575a0.nnue" in init[0], init[0])
-
     eng.newgame()
     eng.position("startpos")
     eng.send("eval")
     line = eng.expect(lambda l: "NNUE evaluation" in l and "(side to move" in l,
                       "eval output")
     res.add("nnue/eval-runs", True, line.strip())
+
+    # The engine names the network it loaded when it verifies it, which the
+    # eval command triggers; it is not printed at start-up or on isready.
+    init = [l for l in eng.lines if "NNUE evaluation using" in l]
+    ok = bool(init)
+    res.add("nnue/loaded", ok, init[0].strip() if init else "no NNUE report line")
+    if ok:
+        res.add("nnue/expected-net", "nn-1a298aa575a0.nnue" in init[0], init[0].strip())
 
     eng.send("eval")
     tal = eng.expect(lambda l: "Tal style term" in l, "tal eval output")
