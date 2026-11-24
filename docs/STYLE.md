@@ -63,11 +63,23 @@ Tal sacrificed material when the attack was worth it, and Magic Chess does the
 same, but with hard limits:
 
 ```
-compensation = 0                                     if units < 30 or material deficit <= 0
-             = min(deficit_cp / 2, (units - 24) * 3) otherwise
+raw = 0                                              if units < 30 or deficit <= 0
+    = min(deficit_cp / 2, (units - 24) * 3)           otherwise
+
+edge = units - units_them                             (our pressure minus theirs)
+conf = clamp((edge + 6) * 100 / 26, 0, 100)           (0 below -6, 100 at +20)
+compensation = raw * (200 - guard) / 200 + (raw * conf / 100) * guard / 200
 ```
 
-Two properties are deliberate:
+Three properties are deliberate:
+
+* **Only for a winning attack, not merely for an attack.** The `guard` term
+  (UCI option `TalGuard`, default 200, i.e. fully on) is the lesson of the
+  first strength match: with the ungated term the engine declined a recapture
+  that was available to it in 8 of the 18 games it lost, went a piece down
+  with no compensation in return, and gave away 27 Elo doing it. An attack
+  only buys material back when it is actually stronger than the opponent's,
+  because the opponent gets a move too.
 
 * **At most half the deficit.** The engine can be tempted by an attack, but it
   can never value a piece as free. A queen sacrifice for a strong attack is
@@ -84,7 +96,8 @@ against Tal-style compensation as accurately as it uses it.
 
 ```
 attackTerm  = attack(units_me) + exposure_me
-defenceTerm = (attack(units_them) + max(0, exposure_them)) * 3 / 4
+defenceTerm = (attack(units_them) + max(0, exposure_them)) * w / 4
+              w = 4 when we are behind on material and on pressure, else 3
 compTerm    = compensation(me) - compensation(them)
 
 bonus_cp = (attackTerm - defenceTerm) * TalAttack   / 100
@@ -99,7 +112,9 @@ before the fifty-move-rule damping.
 
 The defence term is scaled by 3/4 rather than 1 so the engine leans toward
 attack without becoming reckless: a slightly weaker attack on our own king is
-a risk to be weighed, not a veto.
+a risk to be weighed, not a veto. It is scaled by 4/4 in exactly one case,
+being behind on material *and* on pressure at the same time, because there
+the counter-attack is not a risk to be weighed, it is the game.
 
 ## 5. Search hooks (off by default)
 
@@ -134,8 +149,10 @@ search already considers equally good.
 
 * Every term is bounded, and the material term can recover at most half of a
   deficit.
-* Compensation requires 30+ units of attacking pressure; below that the term
-  is exactly zero.
+* Compensation requires 30+ units of attacking pressure *and* a positive
+  pressure edge over the opponent; below either threshold the term is zero.
+  Attacking is the best defence here, but only attacks that are actually
+  stronger than the counter-attack are allowed to buy material.
 * The opponent's attack is subtracted, so giving material away for nothing is
   punished twice: once by the material deficit and once by the opponent's
   attack.
@@ -150,11 +167,12 @@ search already considers equally good.
 | option | default | what it does |
 | --- | --- | --- |
 | `TalFactor` | 100 | master gain; 0 turns the layer off |
-| `TalAttack` | 200 | scales the attacking term and the defence term |
+| `TalAttack` | 150 | scales the attacking term and the defence term |
 | `TalSacrifice` | 150 | scales the material-compensation term |
 | `TalSiege` | 0 | scales the late-move-reduction relief (off by default) |
 | `TalRoot` | 0 | scales the root tie-break gain (off by default) |
 | `TalWindow` | 12 | root tie-break window in centipawns |
+| `TalGuard` | 200 | how strictly compensation demands a real pressure edge; 0 restores the ungated term |
 
 All values are integers in 0-200 except `TalWindow` (0-50). Every option is
 read into a process-wide knob struct when it changes, so changing an option

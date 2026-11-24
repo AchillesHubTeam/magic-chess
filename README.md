@@ -59,6 +59,10 @@ attack is nearly free and a serious attack is worth a lot. The term is then
   by attacking potential, never more,
 * **optional** — six UCI options, all defaulting to the tuned values.
 
+Compensation is only paid for an attack that is stronger than the opponent's
+counter-attack: attacking is the best defence in this engine, but it is never
+an excuse to throw material at a dead attack.
+
 Three places in the search know about it: the evaluation (the term above),
 late-move reductions (a siege in progress is searched deeper), and the choice
 among near-equal root moves (ties break toward the attack).
@@ -72,11 +76,12 @@ Stockfish 19's search.
 | Option | Default | Range | Meaning |
 | --- | --- | --- | --- |
 | `TalFactor` | 100 | 0-200 | Master gain of the style layer. `0` disables it completely. |
-| `TalAttack` | 200 | 0-200 | Weight of the attacking-potential term. |
+| `TalAttack` | 150 | 0-200 | Weight of the attacking-potential term. |
 | `TalSacrifice` | 150 | 0-200 | Weight of the material-compensation term. |
 | `TalSiege` | 0 | 0-200 | Relief of late-move reductions in a siege. Off: measured lift, no measured benefit. |
 | `TalRoot` | 0 | 0-200 | Reordering of near-equal root moves toward the attack. Off, for the same reason. |
 | `TalWindow` | 12 | 0-50 | Root reordering window in centipawns, if `TalRoot` is on. |
+| `TalGuard` | 200 | 0-200 | How strictly compensation demands a real pressure edge over the opponent. `0` restores the ungated term. |
 
 All normal Stockfish 19 options (`Threads`, `Hash`, `MultiPV`, `EvalFile`,
 `Skill Level`, `UCI_Chess960`, `SyzygyPath`, ...) are present and unchanged.

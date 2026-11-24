@@ -54,7 +54,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // Version number or dev.
-constexpr std::string_view version = "1.0";
+constexpr std::string_view version = "1.1";
 
 // Our fancy logging facility. The trick here is to replace cin.rdbuf() and
 // cout.rdbuf() with two Tie objects that tie cin and cout to a file stream. We
@@ -132,9 +132,9 @@ class Logger {
 // Magic Chess is built on Stockfish 19, and its own commit SHA and date are
 // appended to the name so that match results and benchmark numbers can always
 // be traced back to an exact source revision:
-//      Magic Chess 1.0-YYYYMMDD-SHA
+//      Magic Chess 1.1-YYYYMMDD-SHA
 //      or
-//      Magic Chess 1.0-YYYYMMDD-nogit
+//      Magic Chess 1.1-YYYYMMDD-nogit
 //
 // "-m" marks a build from a working tree with uncommitted changes.
 std::string engine_version_info() {

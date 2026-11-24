@@ -215,8 +215,15 @@ void register_options(OptionsMap& options) {
     // 104 games at all, and the root tie-break scored worse than the plain
     // evaluation term. They stay available for experiments, but they are off
     // by default so the style the engine ships is an evaluation style.
+    //
+    // TalAttack 150 and TalGuard 200 are the second measurement. The first
+    // shipped build (TalAttack 200, no guard) lost 23 Elo to Stockfish 19;
+    // gating the compensation took that to -6.7, and lowering the attack
+    // weight to 150 took it to +6.7 while every style metric went up with it,
+    // because an engine that keeps its material attacks more often instead of
+    // defending. See docs/RESULTS.md for the six-configuration grid.
     options.add("TalFactor", Option(100, 0, 200, sync));
-    options.add("TalAttack", Option(200, 0, 200, sync));
+    options.add("TalAttack", Option(150, 0, 200, sync));
     options.add("TalSacrifice", Option(150, 0, 200, sync));
     options.add("TalSiege", Option(0, 0, 200, sync));
     options.add("TalRoot", Option(0, 0, 200, sync));
