@@ -602,7 +602,7 @@ class Context:
         for engine in engines:
             argv += ["-engine", "cmd=%s" % engine["cmd"], "name=%s" % engine["name"]]
             argv += engine.get("options", [])
-        argv += ["-each", "tc=inf", "nodes=%d" % self.cfg["nodes"],
+        argv += ["-each", "proto=uci", "tc=inf", "nodes=%d" % self.cfg["nodes"],
                  "option.Threads=%d" % self.cfg["threads"],
                  "option.Hash=%d" % self.cfg["hash_mb"]]
         if self.cfg.get("sprt"):
