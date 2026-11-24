@@ -1,0 +1,60 @@
+name: Notebook smoke
+
+# Proves that notebooks/mcbench.py (everything the Kaggle notebook does) works
+# end to end: pinned downloads with checksums, two builds, the TalFactor=0
+# identity gate, the cutechess-cli referee, and the PGN analysis.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "notebooks/**"
+      - ".github/workflows/notebook-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      WORK: ${{ github.workspace }}/.mcbench
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install python-chess
+        run: python -m pip install --quiet python-chess
+
+      - name: Cache the NNUE network
+        uses: actions/cache@v4
+        with:
+          path: .mcbench/stockfish19/src/nn-1a298aa575a0.nnue
+          key: nnue-nn-1a298aa575a0
+
+      - name: Smoke test (2 openings, 1000 nodes/move)
+        run: python notebooks/mcbench.py smoke --work "$WORK" 2>&1 | tee smoke.log
+
+      - name: Show the games
+        if: always()
+        run: |
+          ls -la "$WORK" || true
+          head -40 "$WORK/match-source.pgn" 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: notebook-smoke
+          path: |
+            smoke.log
+            .mcbench/**/*.pgn
+            .mcbench/**/*.log
+            .mcbench/**/report.md
+            .mcbench/**/state.json
+            .mcbench/**/*.json
+          if-no-files-found: warn

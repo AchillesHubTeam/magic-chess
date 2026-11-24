@@ -1,0 +1,203 @@
+import json, os
+from pathlib import Path
+
+cells = []
+def md(text):
+    cells.append({"cell_type": "markdown", "metadata": {}, "source": text.strip("\n").splitlines(keepends=True)})
+def code(text):
+    cells.append({"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
+                  "source": text.strip("\n").splitlines(keepends=True)})
+
+MD_INTRO = """
+# Magic Chess vs Stockfish 19 — independent benchmark
+
+This notebook measures the published Magic Chess the way an outsider would: it
+downloads the **release binary** (checksum-verified), builds **official Stockfish
+19 from its own repository** at the pinned upstream commit, and lets the official
+**cutechess-cli** referee play the match. Nothing about the measurement is chosen
+by the engine author.
+
+**To run it on Kaggle:** *Settings → Internet → On* (the default is off), then
+*Run all*. On a 4-core CPU session the whole notebook takes roughly 25–40 minutes:
+about 10 for the two builds, about 4 per 100 games.
+
+What makes it checkable rather than persuasive:
+
+1. Every input is pinned by commit or by tag, and every download is verified by
+   SHA-256 before it is used.
+2. Stockfish 19 is cloned at `edb0d9db6731067ec50ce619ff372b463bc4dd5d` (tag
+   `sf_19`) and built here, with the same compiler and the same `ARCH` as Magic
+   Chess — no prebuilt binary of unknown provenance.
+3. Before a single game is played, both engines must print the *same*
+   `bench 16 1 13` node count with `TalFactor=0`. If they do not, the notebook
+   stops. That check is what makes "the style layer is inert at 0" a fact about
+   *this machine* instead of a claim in a README.
+4. Openings come from `official-stockfish/books` (the fishtest book), not from
+   this project, so the author cannot pick a friendlier set.
+5. Every game is kept in a PGN, the command line is printed verbatim, and the
+   per-colour split is reported next to the total, because a total can hide a
+   large White/Black asymmetry.
+"""
+
+MD_CAVEATS = """
+## How to read the result
+
+The number that matters is the score with its 95% interval. With 600 games an
+interval is roughly ±40 Elo wide at 50%, so "not significant" is the *expected*
+outcome for a style layer that costs a handful of Elo — and it is the honest one.
+That is not a weakness of the measurement: it is what 600 games can resolve.
+
+Things this notebook deliberately does **not** claim:
+
+* **Strength per node, not per second.** Both engines get the same node budget,
+  so a faster binary cannot win by being faster. The release build is PGO-tuned
+  and the Stockfish build here is not, so the *release* match slightly favours
+  Magic Chess on wall-clock terms and neither on node terms.
+* **One machine, one opening set, one time control.** Everything here is
+  reproducible on this runner, not universal.
+* **Shared CPUs.** Kaggle runners are virtualised and shared; threads and
+  concurrency are pinned to 1 and 2 so timing jitter cannot change the search.
+* **Adjudication.** Games are drawn by rule or after 300 full moves; the report
+  prints how many ended each way, so adjudicated draws are never hidden.
+
+To change the experiment, edit the `CONFIG` cell: `pairs` (more openings, tighter
+interval), `nodes` (a different budget), `book=\"project\"` (this project's 52
+openings, for a direct comparison with the numbers in `docs/RESULTS.md`).
+"""
+
+CELL_SETUP = """
+# One module holds all the logic. It lives in the same repository, so this notebook
+# stays readable and the logic can be tested in CI before anyone runs it here.
+import importlib, subprocess, sys, hashlib
+from pathlib import Path
+
+WORK = Path("/kaggle/working") if Path("/kaggle/working").is_dir() else Path.cwd()
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "python-chess"], check=True)
+
+try:
+    import mcbench
+except ImportError:
+    url = "https://raw.githubusercontent.com/AchillesHubTeam/magic-chess/main/notebooks/mcbench.py"
+    target = WORK / "mcbench.py"
+    print("fetching", url)
+    import urllib.request
+    with urllib.request.urlopen(url, timeout=120) as response:
+        target.write_bytes(response.read())
+    sys.path.insert(0, str(WORK))
+    import mcbench
+
+print("mcbench", mcbench.MAGIC_TAG, "pinned stockfish", mcbench.SF_COMMIT[:12])
+print("module sha256", hashlib.sha256(Path(mcbench.__file__).read_bytes()).hexdigest())
+"""
+
+CELL_CONFIG = """
+# Everything that decides the measurement.
+CONFIG = dict(
+    pairs=300,        # 300 openings x 2 colours = 600 games
+    nodes=15000,      # per move, identical for both engines (the project protocol)
+    concurrency=2,    # games in parallel; keeps a 4-core runner from oversubscribing
+    threads=1,        # engines are single-threaded so the search is deterministic
+    hash_mb=64,
+    maxmoves=300,     # adjudicate as a draw after 300 full moves
+    book="8moves",    # "8moves" = official-stockfish/books, "project" = this repo
+    match_source=True,   # from-source build of both engines (symmetric)
+    match_release=True,  # the published binary vs the same Stockfish build
+)
+CONFIG
+"""
+
+CELL_ENV = """
+ctx = mcbench.Context(**CONFIG)
+ctx.step_env()   # fails fast if this CPU cannot run the pinned builds
+"""
+
+CELL_PREPARE = """
+# ~10 minutes: release download + checksum, two clones, the verified NNUE net, two
+# builds, the identity gate, the referee, the opening set. Any failure aborts here,
+# before a game is played.
+ctx.prepare()
+"""
+
+CELL_FACTS = """
+import json
+print(json.dumps(ctx.facts, indent=2, default=str))
+"""
+
+CELL_MATCH_A = """
+# Symmetric match: both engines compiled here, with the same compiler and ARCH flag.
+engines = [
+    {"cmd": str(ctx.magic_bin), "name": "MagicChess-source", "options": ["option.TalFactor=100"]},
+    {"cmd": str(ctx.sf_bin), "name": "Stockfish19-source", "options": []},
+]
+result_source = ctx.play(engines, "match-source")
+ctx.results = [result_source]
+"""
+
+CELL_MATCH_B = """
+# Release match: exactly the binary a user downloads today.
+if ctx.cfg["match_release"]:
+    engines = [
+        {"cmd": str(ctx.magic_release), "name": "MagicChess-release", "options": ["option.TalFactor=100"]},
+        {"cmd": str(ctx.sf_bin), "name": "Stockfish19-source", "options": []},
+    ]
+    result_release = ctx.play(engines, "match-release")
+    ctx.results = [result_source, result_release]
+ctx.save()
+"""
+
+CELL_REPORT = """
+# Tables, the Elo interval, the colour split, the terminations, and a zip of every
+# PGN, log and JSON file the run produced.
+report_path = ctx.write_report()
+"""
+
+CELL_MD = """
+`report.md` and `mcbench-artifacts.zip` are now in the notebook output directory
+(`/kaggle/working`). Download the zip from the *Output* panel: it contains the
+PGN of every game, the referee log, the exact command line, and the JSON summary.
+"""
+
+nb = {
+    "cells": cells,
+    "metadata": {
+        "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
+        "language_info": {"name": "python", "version": "3.11"},
+        "kaggle": {"accelerator": "none", "dataSources": [], "isInternetEnabled": True,
+                   "language": "python", "sourceType": "notebook", "kernelSources": []},
+    },
+    "nbformat": 4,
+    "nbformat_minor": 5,
+}
+
+md(MD_INTRO)
+code(CELL_SETUP)
+md("## 1. Environment\n\nA Kaggle runner is a shared virtual machine. This shows what it is, so the\nnumbers can be reproduced or dismissed on the facts.")
+code(CELL_ENV)
+md("## 2. Configure the measurement")
+code(CELL_CONFIG)
+md("""## 3. Verify and build
+
+Downloads the release archive and checks it against the published `.sha256`,
+clones Stockfish 19 at the pinned commit, fetches the NNUE network and verifies
+it, builds both engines with the same flags, and refuses to continue unless
+`TalFactor=0` reproduces Stockfish 19's bench node count on this machine.""")
+code(CELL_PREPARE)
+md("### Evidence collected so far")
+code(CELL_FACTS)
+md("""## 4. Match 1 — builds compiled here (symmetric)
+
+Both engines come from source with identical `make` flags, so this isolates the
+style layer. Games are played at a fixed node budget; each position is played
+twice, once with each colour.""")
+code(CELL_MATCH_A)
+md("""## 5. Match 2 — the published binary
+
+The same protocol against the exact binary from the `v1.1.0` release.""")
+code(CELL_MATCH_B)
+md("## 6. Report and artifacts")
+code(CELL_REPORT)
+md(CELL_MD)
+md(MD_CAVEATS)
+
+Path("notebooks/kaggle-benchmark.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+print("cells:", len(nb["cells"]))
