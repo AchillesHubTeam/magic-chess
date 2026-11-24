@@ -5,6 +5,10 @@ name: Tuning
 
 on:
   workflow_dispatch:
+    inputs:
+      nodes:
+        description: "Node budget per move"
+        default: "15000"
 
 permissions:
   contents: read
@@ -55,10 +59,8 @@ jobs:
           configs=(
             "tal0|TalFactor=0"
             "default|TalFactor=100"
-            "eval|TalSiege=0 TalRoot=0"
-            "eval-strong|TalSiege=0 TalRoot=0 TalAttack=200 TalSacrifice=150"
-            "eval-siege|TalRoot=0 TalAttack=150"
-            "eval-root|TalSiege=0 TalAttack=150 TalWindow=30"
+            "sharp|TalSiege=0 TalRoot=0 TalAttack=200 TalSacrifice=150"
+            "sharp-siege|TalRoot=0 TalAttack=200 TalSacrifice=150 TalSiege=50"
           )
           for entry in "${configs[@]}"; do
             name="${entry%%|*}"
@@ -70,7 +72,7 @@ jobs:
             python3 scripts/match.py \
               --a-cmd src/magic-chess --a-name "$name" --a-opt Threads=1 --a-opt Hash=64 "${aopts[@]}" \
               --b-cmd sf19/src/stockfish --b-name "Stockfish 19" --b-opt Threads=1 --b-opt Hash=64 \
-              --nodes 8000 --rounds 52 --concurrency 2 --seed 20260101 \
+              --nodes "${{ github.event.inputs.nodes || 15000 }}" --rounds 52 --concurrency 2 --seed 20260101 \
               --pgn "match-$name.pgn" --json "match-$name.json"
             python3 scripts/style_metrics.py "match-$name.pgn" --json-out "style-$name.json" > "style-$name.txt" || true
           done

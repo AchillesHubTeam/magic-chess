@@ -35,25 +35,29 @@ def main():
     print("move, one thread, 64 MiB hash. A negative Elo means the configuration")
     print("scored worse than the reference Stockfish 19.")
     print()
-    print("| configuration | W/D/L | score | Elo [95% CI] | checks/100 | king zone/100 | pawn storms/100 | pawn down/100 |")
-    print("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    print("| configuration | W/D/L | score | Elo [95% CI] | checks/100 | king zone/100 |"
+          " pawn storms/100 | pawn down/100 | sacrifices/100 |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for name in order:
         m = matches[name]
         elo = "%+.1f [%+.1f, %+.1f]" % (m["elo"], m["elo_low"], m["elo_high"])
         s = styles.get(name, {}).get("engines", {}).get(name, {})
-        print("| %s | %d/%d/%d | %.1f%% | %s | %.2f | %.2f | %.2f | %.2f |"
+        print("| %s | %d/%d/%d | %.1f%% | %s | %.2f | %.2f | %.2f | %.2f | %.2f |"
               % (name, m["wins"], m["draws"], m["losses"], 100 * m["score"], elo,
                  s.get("checks_per_100_moves", 0), s.get("king_zone_moves_per_100", 0),
-                 s.get("pawn_storm_per_100", 0), s.get("deficit_moves_per_100", 0)))
+                 s.get("pawn_storm_per_100", 0), s.get("deficit_moves_per_100", 0),
+                 s.get("sacrifices_per_100_moves", 0)))
     print()
     print("Reference Stockfish 19 in the same games:")
     print()
     for name in order:
         s = styles.get(name, {}).get("engines", {}).get("Stockfish 19", {})
         if s:
-            print("* checks %.2f, king zone %.2f, storms %.2f, a pawn down %.2f per 100 moves"
+            print("* checks %.2f, king zone %.2f, storms %.2f, a pawn down %.2f, "
+                  "sacrifices %.2f per 100 moves"
                   % (s.get("checks_per_100_moves", 0), s.get("king_zone_moves_per_100", 0),
-                     s.get("pawn_storm_per_100", 0), s.get("deficit_moves_per_100", 0)))
+                     s.get("pawn_storm_per_100", 0), s.get("deficit_moves_per_100", 0),
+                     s.get("sacrifices_per_100_moves", 0)))
             break
 
 
