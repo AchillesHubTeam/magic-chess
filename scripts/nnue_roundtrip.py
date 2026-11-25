@@ -4,24 +4,32 @@
 A fine-tune is only meaningful if the trainer understands the architecture of
 nn-1a298aa575a0.nnue: same feature blocks, same layer sizes, same quantization.
 Deserializing the network and serializing it again checks exactly that, and it
-checks it in minutes instead of after a night of training. If the round trip
-reproduces the file byte for byte, the architecture configuration is right.
+checks it in minutes instead of after a night of training.
+
+The network stores a hash of the arithmetic that produced it, so the trainer
+either agrees with the file or says so in one line. Several trainer revisions
+are tried because the architecture moved over time and the file is older than
+the current trainer; the first revision that accepts the file is the one to
+train with.
 """
 
 import argparse
 import hashlib
 import json
 import os
-import shutil
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
-FEATURES = [
-    "Full_Threats+PP_3Wide+HalfKAv2_hm^",
-    "HalfKAv2_hm^+PP_3Wide+Full_Threats",
-    "Full_Threats+HalfKAv2_hm^+PP_3Wide",
+CANDIDATES = [
+    ("ac06a7dd510ef595e057b9eb8a2949496692dd02", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
+    ("b5f65bfb38ea3e1c14ccf1c0f286db0ad2c96c24", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
+    ("ed84cc1fd2255faa0f33dcfa7839c9b6b4bb49b8", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
+    ("24a311371095bb5145a88fdab0c65163bd3480b3", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
+    ("c625702757b58999611b006b5a03e3e1c5e142ea", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
+    ("aa7f4818b42fdc0230f0f85e54046fb34085f348", "Full_Threats+PP_3Wide+K32H3^"),
+    ("aa7f4818b42fdc0230f0f85e54046fb34085f348", "Full_Threats+PP_3Wide+K32H3"),
 ]
 
 
@@ -46,10 +54,15 @@ def header(path):
 def run(cmd, cwd=None):
     print("$", " ".join(cmd), flush=True)
     result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
-    if result.returncode != 0:
-        print(result.stdout[-3000:])
-        print(result.stderr[-3000:], file=sys.stderr)
     return result.returncode, result.stdout, result.stderr
+
+
+def checkout(trainer, sha):
+    code, _, err = run(["git", "checkout", "--quiet", sha], cwd=trainer)
+    if code != 0:
+        run(["git", "fetch", "--quiet", "origin", sha], cwd=trainer)
+        code, _, err = run(["git", "checkout", "--quiet", sha], cwd=trainer)
+    return code == 0
 
 
 def main(argv=None):
@@ -61,62 +74,76 @@ def main(argv=None):
     parser.add_argument("--out", default="roundtrip.json")
     args = parser.parse_args(argv)
 
-    work = Path(args.work)
+    net = str(Path(args.net).resolve())
+    work = Path(args.work).resolve()
     work.mkdir(parents=True, exist_ok=True)
-    original = header(args.net)
-    original_sha = digest(args.net)
+    original = header(net)
+    original_sha = digest(net)
     print("original:", json.dumps(original), original_sha[:16], flush=True)
 
     summary = {"original": original, "original_sha256": original_sha,
-               "features": None, "roundtrip_sha256": None, "identical": False}
+               "sha": None, "features": None, "roundtrip_sha256": None,
+               "identical": False, "attempts": []}
+    model = work / "model.pt"
+    back = work / "roundtrip.nnue"
 
-    for features in FEATURES:
-        model = work / "model.pt"
-        back = work / "roundtrip.nnue"
+    for sha, features in CANDIDATES:
+        attempt = {"sha": sha, "features": features, "error": None}
+        summary["attempts"].append(attempt)
+        if not checkout(args.trainer, sha):
+            attempt["error"] = "checkout failed"
+            continue
         for path in (model, back):
             if path.exists():
                 path.unlink()
-        code, _, err = run([sys.executable, "serialize.py", str(Path(args.net).resolve()),
-                            str(model), "--features", features], cwd=args.trainer)
+        code, out, err = run([sys.executable, "serialize.py", net, str(model),
+                              "--features", features], cwd=args.trainer)
         if code != 0 or not model.exists():
-            print("deserialize failed for %s" % features, flush=True)
+            tail = [l for l in (out + err).splitlines() if l.strip()][-1:]
+            attempt["error"] = tail[0][:300] if tail else "serialize failed"
+            print("rejected %s: %s" % (sha[:10], attempt["error"]), flush=True)
             continue
-        code, _, err = run([sys.executable, "serialize.py", str(model), str(back)],
-                           cwd=args.trainer)
+        code, out, err = run([sys.executable, "serialize.py", str(model), str(back)],
+                             cwd=args.trainer)
         if code != 0 or not back.exists():
-            print("serialize failed for %s" % features, flush=True)
+            tail = [l for l in (out + err).splitlines() if l.strip()][-1:]
+            attempt["error"] = tail[0][:300] if tail else "write failed"
+            print("write failed %s: %s" % (sha[:10], attempt["error"]), flush=True)
             continue
-        produced = header(back)
-        sha = digest(back)
+        produced = header(str(back))
+        attempt["version"] = produced["version"]
+        attempt["size"] = produced["size"]
         same_header = (produced is not None and produced["version"] == original["version"]
                        and produced["size"] == original["size"])
-        print("features %s -> version %s size %s sha %s"
-              % (features, hex(produced["version"]) if produced else None,
-                 produced["size"] if produced else None, sha[:16]), flush=True)
-        if same_header:
-            summary["features"] = features
-            summary["roundtrip_sha256"] = sha
-            summary["identical"] = sha == original_sha
-            break
+        if not same_header:
+            attempt["error"] = "header differs after round trip"
+            continue
+        attempt["roundtrip_sha256"] = digest(str(back))
+        attempt["identical"] = attempt["roundtrip_sha256"] == original_sha
+        summary["sha"] = sha
+        summary["features"] = features
+        summary["roundtrip_sha256"] = attempt["roundtrip_sha256"]
+        summary["identical"] = attempt["identical"]
+        print("accepted %s (%s), identical=%s" % (sha[:10], features,
+                                                  attempt["identical"]), flush=True)
+        break
 
-    if summary["features"] is None:
-        print("SMOKE_FAIL no feature set reproduced the network", file=sys.stderr)
+    if summary["sha"] is None:
+        print("SMOKE_FAIL no trainer revision accepted the network", file=sys.stderr)
         Path(args.out).write_text(json.dumps(summary, indent=2), encoding="utf-8")
         return 1
 
-    # The engine must be able to load the reproduced file: same bench node count,
-    # which only happens when the evaluation it computes is identical.
-    back = work / "roundtrip.nnue"
+    # The engine must be able to load the reproduced file: equal bench node
+    # counts only happen when the evaluation it computes is identical.
     counts = {}
-    for label, net in (("embedded", None), ("roundtrip", str(back))):
+    for label, candidate in (("embedded", None), ("roundtrip", str(back))):
         cmd = [args.engine]
-        if net:
-            cmd += ["setoption", "name", "EvalFile", "value", net]
+        if candidate:
+            cmd += ["setoption", "name", "EvalFile", "value", candidate]
         cmd += ["bench", "16", "1", "11"]
         code, out, err = run(cmd)
-        text = out + err
         nodes = None
-        for line in text.splitlines():
+        for line in (out + err).splitlines():
             if "Nodes searched" in line:
                 try:
                     nodes = int(line.split(":")[1].strip())
@@ -128,6 +155,7 @@ def main(argv=None):
     summary["loads_and_evaluates_identically"] = (counts["embedded"] is not None
                                                   and counts["embedded"] == counts["roundtrip"])
     Path(args.out).write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print("SMOKE_SHA=%s" % summary["sha"])
     print("SMOKE_FEATURES=%s" % summary["features"])
     print("SMOKE_IDENTICAL=%s" % str(summary["identical"]).lower())
     print("SMOKE_BENCH_EQUAL=%s" % str(summary["loads_and_evaluates_identically"]).lower())

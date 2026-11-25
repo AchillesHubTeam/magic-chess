@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 75
     outputs:
       features: ${{ steps.rt.outputs.features }}
-      ok: ${{ steps.rt.outputs.ok }}
+      sha: ${{ steps.rt.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -74,9 +74,7 @@ jobs:
       - name: Install the trainer
         run: |
           set -euo pipefail
-          git clone --quiet https://github.com/official-stockfish/nnue-pytorch.git trainer
-          cd trainer
-          git checkout --quiet "$TRAINER_SHA"
+          git clone --quiet --filter=blob:none https://github.com/official-stockfish/nnue-pytorch.git trainer
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet -r requirements.txt
@@ -94,9 +92,11 @@ jobs:
           set -o pipefail
           python3 scripts/nnue_roundtrip.py --trainer trainer --net src/$NET_NAME \
             --work work --engine src/magic-chess --out roundtrip.json 2>&1 | tee roundtrip.log
+          grep -E "^SMOKE_" roundtrip.log
           FEATURES=$(grep -o "SMOKE_FEATURES=.*" roundtrip.log | tail -1 | cut -d= -f2-)
+          SHA=$(grep -o "SMOKE_SHA=.*" roundtrip.log | tail -1 | cut -d= -f2-)
           echo "features=$FEATURES" >> "$GITHUB_OUTPUT"
-          echo "ok=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -140,7 +140,6 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet --depth 1 https://github.com/official-stockfish/nnue-pytorch.git trainer
-          cd trainer && git fetch --quiet --depth 1 origin "$TRAINER_SHA" && git checkout --quiet "$TRAINER_SHA" && cd ..
           g++ -O2 -std=c++17 -I trainer/data_loader/cpp/lib tools/binpack_writer.cpp -o binpack_writer -lzstd
       - name: Self-play
         run: |
@@ -193,9 +192,9 @@ jobs:
       - name: Install the trainer
         run: |
           set -euo pipefail
-          git clone --quiet https://github.com/official-stockfish/nnue-pytorch.git trainer
+          git clone --quiet --filter=blob:none https://github.com/official-stockfish/nnue-pytorch.git trainer
           cd trainer
-          git checkout --quiet "$TRAINER_SHA"
+          git checkout --quiet "${{ needs.roundtrip.outputs.sha }}"
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet -r requirements.txt
