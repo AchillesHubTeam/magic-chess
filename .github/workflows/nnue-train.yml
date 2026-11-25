@@ -80,6 +80,7 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet -r requirements.txt
+          python -m pip install --quiet numba
       - name: Build the data loader
         working-directory: trainer
         run: |
@@ -202,6 +203,7 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet -r requirements.txt
+          python -m pip install --quiet numba
           sudo apt-get update -qq && sudo apt-get install -y -qq cmake libzstd-dev
           cmake -S data_loader/cpp -B build -DCMAKE_BUILD_TYPE=Release -DLIB_COPY_DIR="$PWD"
           cmake --build build -j2

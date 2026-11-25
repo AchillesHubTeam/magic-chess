@@ -26,10 +26,6 @@ CANDIDATES = [
     ("ac06a7dd510ef595e057b9eb8a2949496692dd02", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
     ("b5f65bfb38ea3e1c14ccf1c0f286db0ad2c96c24", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
     ("ed84cc1fd2255faa0f33dcfa7839c9b6b4bb49b8", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
-    ("24a311371095bb5145a88fdab0c65163bd3480b3", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
-    ("c625702757b58999611b006b5a03e3e1c5e142ea", "Full_Threats+PP_3Wide+HalfKAv2_hm^"),
-    ("aa7f4818b42fdc0230f0f85e54046fb34085f348", "Full_Threats+PP_3Wide+K32H3^"),
-    ("aa7f4818b42fdc0230f0f85e54046fb34085f348", "Full_Threats+PP_3Wide+K32H3"),
 ]
 
 
