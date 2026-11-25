@@ -19,6 +19,10 @@ on:
         description: "Comma-separated: base,order,trap,both"
         required: false
         default: "base,order,trap,both"
+      book:
+        description: "8moves, 8moves-pgn, project or talon"
+        required: false
+        default: "8moves"
 
 permissions:
   contents: read
@@ -47,11 +51,13 @@ jobs:
       - name: Run the lab
         run: |
           set -euo pipefail
+          python -u tests/check_book.py book/talon.pgn
           python -u notebooks/mcbench.py prepare --pairs ${{ inputs.pairs }} \
-            --nodes ${{ inputs.nodes }} --book 8moves --work "$WORK" \
+            --nodes ${{ inputs.nodes }} --book ${{ inputs.book }} --work "$WORK" \
             --no-release-match 2>&1 | tee prepare.log
           python -u scripts/lab.py --work "$WORK" --pairs ${{ inputs.pairs }} \
-            --nodes ${{ inputs.nodes }} --configs "${{ inputs.configs }}" 2>&1 | tee lab.log
+            --nodes ${{ inputs.nodes }} --book ${{ inputs.book }} \
+            --configs "${{ inputs.configs }}" 2>&1 | tee lab.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

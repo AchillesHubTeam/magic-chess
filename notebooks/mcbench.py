@@ -527,6 +527,24 @@ class Context:
         import chess
         import chess.pgn
         positions = []
+        if self.cfg["book"] == "talon":
+            # The project's own book: sharp, sound opening lines, handed to
+            # cutechess as a PGN book so every game starts at move 1 from a
+            # position where the attack is already on the agenda.
+            source = self.magic_src / "book" / "talon.pgn"
+            if not source.exists():
+                raise RuntimeError("%s is missing; run from a full checkout" % source)
+            dest = self.work / "openings.pgn"
+            shutil.copyfile(source, dest)
+            lines = sum(1 for line in dest.read_text(encoding="utf-8").splitlines()
+                        if line.startswith("1. "))
+            self.openings_pgn = dest
+            self.facts["pairs"] = min(int(self.cfg["pairs"]), lines)
+            self.facts["games"] = 2 * int(self.facts["pairs"])
+            self.facts["book_source"] = "book/talon.pgn (%d lines)" % lines
+            say("  %d book lines -> %d games, each starting from White's first move"
+                % (self.facts["pairs"], self.facts["games"]))
+            return dest
         if self.cfg["book"] == "8moves-pgn":
             # Hand cutechess the book as a PGN book instead of converting it to
             # EPD positions: it replays the book moves on the board, so the
@@ -1013,6 +1031,7 @@ def load(self):
 
 
 Context.prepare = prepare
+Context.magic_engines = magic_engines
 Context.play_all = play_all
 Context.write_report = write_report
 Context.save = save
@@ -1028,7 +1047,7 @@ def main(argv=None):
     parser.add_argument("--pairs", type=int, default=None)
     parser.add_argument("--nodes", type=int, default=None)
     parser.add_argument("--book", default=None,
-                        choices=["8moves", "8moves-pgn", "project"])
+                        choices=["8moves", "8moves-pgn", "project", "talon"])
     parser.add_argument("--magic-opt", action="append", default=None,
                         metavar="NAME=VALUE",
                         help="extra UCI option for the Magic Chess side (repeatable)")
