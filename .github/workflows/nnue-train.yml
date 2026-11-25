@@ -69,6 +69,7 @@ jobs:
       - name: Fetch and verify the network
         run: python3 scripts/fetch_nnue.py
       - name: Build the engine
+        working-directory: src
         run: make -j2 build ARCH=x86-64-avx2 COMP=gcc
       - name: Install the trainer
         run: |
@@ -129,6 +130,7 @@ jobs:
       - name: Fetch and verify the network
         run: python3 scripts/fetch_nnue.py
       - name: Build the engine
+        working-directory: src
         run: make -j2 build ARCH=x86-64-avx2 COMP=gcc
       - name: Install python-chess and zstd
         run: |
@@ -274,6 +276,7 @@ jobs:
       - name: Fetch and verify the network
         run: python3 scripts/fetch_nnue.py
       - name: Build the engine
+        working-directory: src
         run: make -j2 build ARCH=x86-64-avx2 COMP=gcc
       - name: Install python-chess
         run: python -m pip install --quiet python-chess
