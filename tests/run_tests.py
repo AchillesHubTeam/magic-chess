@@ -256,7 +256,7 @@ def test_tal_root(eng, res):
 
     eng.newgame()
     for name, value in (("Threads", 1), ("Hash", 32), ("TalFactor", 100),
-                        ("TalWindow", 50), ("TalTrace", True), ("TalRoot", 100),
+                        ("TalWindow", 50), ("TalTrace", "true"), ("TalRoot", 100),
                         ("TalTrap", 100), ("TalDepth", 3)):
         eng.setoption(name, value)
     eng.isready()
@@ -274,7 +274,7 @@ def test_tal_root(eng, res):
     res.add("tal/tie-break-picks", bool(root or trap), "root=%s trap=%s" % (root, trap))
 
     # Off by default: a normal search must stay quiet.
-    eng.setoption("TalTrace", False)
+    eng.setoption("TalTrace", "false")
     for name in ("TalRoot", "TalTrap"):
         eng.setoption(name, 0)
     eng.setoption("TalWindow", 12)

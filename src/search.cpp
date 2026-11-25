@@ -644,9 +644,18 @@ bool Search::Worker::iterative_deepening() {
         const Value window = Value(knobs.window * MagicChess::InternalPerPawn / 100);
         const Value top    = rootMoves[0].score;
 
+        // A root move that failed low keeps a fail-soft bound, not a score: it
+        // only proves the move is no better than the best one. With a single
+        // PV line almost every follower is in that state, so requiring an exact
+        // score inside the window left exactly one candidate in every position
+        // and made both tie-breaks dead code. A bound is admitted here as
+        // "not proven worse", which is what the tie-break is allowed to work
+        // with, and the count is capped so the shallow probe stays cheap.
         usize cand = 1;
-        while (cand < rootMoves.size() && cand < 12 && rootMoves[cand].score != -VALUE_INFINITE
-               && top - rootMoves[cand].score <= window)
+        while (cand < rootMoves.size() && cand < 12
+               && (rootMoves[cand].is_inexact()
+                   || (rootMoves[cand].score != -VALUE_INFINITE
+                       && top - rootMoves[cand].score <= window)))
             ++cand;
 
         usize rootPick = 0;

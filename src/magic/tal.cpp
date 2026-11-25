@@ -249,7 +249,7 @@ void refresh(const OptionsMap& options) {
     gKnobs.order     = options["TalOrder"];
     gKnobs.trap      = options["TalTrap"];
     gKnobs.depth     = options["TalDepth"];
-    gKnobs.trace     = options["TalTrace"] == "true";
+    gKnobs.trace     = options["TalTrace"] == "true" || options["TalTrace"] == "True";
 }
 
 const Knobs& knobs() { return gKnobs; }
