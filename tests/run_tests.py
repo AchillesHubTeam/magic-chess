@@ -92,7 +92,7 @@ def test_uci(eng, res):
     opt_names = {l.split()[2] for l in opt}
     required = {"Threads", "Hash", "EvalFile", "TalFactor", "TalAttack",
                 "TalSacrifice", "TalSiege", "TalRoot", "TalWindow", "TalGuard",
-                "TalOrder", "TalTrap", "TalDepth"}
+                "TalOrder", "TalTrap", "TalDepth", "TalTrace"}
     missing = required - opt_names
     res.add("uci/options", not missing,
             ("missing: " + ",".join(sorted(missing))) if missing else
@@ -228,17 +228,61 @@ def test_bench(eng, res):
     res.add("bench/tal-order-active", n3 != n1, "TalOrder=100 %d vs %d" % (n3, n1))
     eng.setoption("TalOrder", 0)
     eng.setoption("TalTrap", 100)
-    # A wider window gives the tie-break more than one candidate, which is the
-    # only way its effect on the search can be observed at all.
+    # The root tie-break runs once, after the iteration loop, and only reorders
+    # moves the search already rates as equal: it may change the move it plays,
+    # never how much it searched. That is what keeps the identity gate exact,
+    # so the bench total must be unchanged here and the move test below proves
+    # the tie-break is wired up.
     eng.setoption("TalWindow", 50)
     eng.isready()
     n4 = bench("bench 16 1 11")
-    res.add("bench/tal-trap-active", n4 != n1, "TalTrap=100 %d vs %d" % (n4, n1))
+    res.add("bench/tal-trap-inert", n4 == n1, "TalTrap=100 %d vs %d" % (n4, n1))
     eng.setoption("TalWindow", 12)
     eng.setoption("TalTrap", 0)
     eng.isready()
     return n1
 
+
+def test_tal_root(eng, res):
+    """The root policy must be reachable and must actually choose a move.
+
+    Its own trace line is the observable: a bench total cannot show it, because
+    the tie-break runs after the search and only reorders equal-scoring moves.
+    """
+    FEN = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+
+    def trace_lines():
+        return [l for l in eng.lines if l.startswith("info string tal ")]
+
+    eng.newgame()
+    for name, value in (("Threads", 1), ("Hash", 32), ("TalFactor", 100),
+                        ("TalWindow", 50), ("TalTrace", True), ("TalRoot", 100),
+                        ("TalTrap", 100), ("TalDepth", 3)):
+        eng.setoption(name, value)
+    eng.isready()
+    eng.position(FEN)
+    eng.search("go depth 10")
+    lines = trace_lines()
+    res.add("tal/trace-line", bool(lines), lines[-1] if lines else "no tal trace line")
+
+    cand = root = trap = None
+    if lines:
+        m = re.search(r"cand (\d+) root (\d+) trap (\d+)", lines[-1])
+        if m:
+            cand, root, trap = (int(g) for g in m.groups())
+    res.add("tal/root-window", bool(cand) and cand >= 2, "cand=%s" % cand)
+    res.add("tal/tie-break-picks", bool(root or trap), "root=%s trap=%s" % (root, trap))
+
+    # Off by default: a normal search must stay quiet.
+    eng.setoption("TalTrace", False)
+    for name in ("TalRoot", "TalTrap"):
+        eng.setoption(name, 0)
+    eng.setoption("TalWindow", 12)
+    eng.isready()
+    before = len(trace_lines())
+    eng.position(FEN)
+    eng.search("go depth 8")
+    res.add("tal/trace-off", len(trace_lines()) == before, "%d new lines" % (len(trace_lines()) - before))
 
 def test_mates(eng, res, mates):
     if not mates:
@@ -321,6 +365,7 @@ def main():
         test_perft(eng, res, args.slow)
         test_search(eng, res)
         nodes = test_bench(eng, res)
+        test_tal_root(eng, res)
         mates = load_mates(args.mates) if args.mates else []
         test_mates(eng, res, mates)
         if args.regression:

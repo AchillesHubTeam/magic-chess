@@ -62,6 +62,7 @@ struct Knobs {
     int order       = 0;    // attack-first move ordering (0 = Stockfish order)
     int trap        = 0;    // root tie-break towards moves a shallow player misjudges
     int depth       = 3;    // plies the modelled opponent is allowed to see
+    bool trace      = false;  // print the root tie-break decision as an info string
 };
 
 // Registers the Tal* UCI options on the engine option map.

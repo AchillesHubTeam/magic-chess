@@ -649,16 +649,20 @@ bool Search::Worker::iterative_deepening() {
                && top - rootMoves[cand].score <= window)
             ++cand;
 
+        usize rootPick = 0;
+        usize trapPick = 0;
+
         if (knobs.root > 0 && cand > 1)
         {
             usize bestIdx   = 0;
             int   bestStyle = MagicChess::move_style(rootPos, rootMoves[0].pv[0]);
 
+            // Inexact moves are included on purpose: the style measure is a
+            // static property of the position, not a score, so a move that
+            // failed low is still a legal choice inside the window. Skipping
+            // them left the tie-break with nothing to choose from.
             for (usize i = 1; i < cand; ++i)
             {
-                if (rootMoves[i].is_inexact())
-                    continue;
-
                 const int s = MagicChess::move_style(rootPos, rootMoves[i].pv[0]);
                 if (s > bestStyle)
                 {
@@ -668,8 +672,11 @@ bool Search::Worker::iterative_deepening() {
             }
 
             if (bestIdx)
+            {
                 std::rotate(rootMoves.begin(), rootMoves.begin() + bestIdx,
                             rootMoves.begin() + bestIdx + 1);
+                rootPick = bestIdx;
+            }
         }
 
         if (knobs.trap > 0 && cand > 1)
@@ -708,9 +715,19 @@ bool Search::Worker::iterative_deepening() {
             }
 
             if (have && bestIdx)
+            {
                 std::rotate(rootMoves.begin(), rootMoves.begin() + bestIdx,
                             rootMoves.begin() + bestIdx + 1);
+                trapPick = bestIdx;
+            }
         }
+
+        // The root policy is a decision, so make it observable: one line per
+        // search saying how many moves the window held and what each tie-break
+        // picked (0 = left the search's own best move in front).
+        if (knobs.trace)
+            sync_cout << "info string tal top " << top << " window " << window << " cand " << cand
+                      << " root " << rootPick << " trap " << trapPick << sync_endl;
     }
 
     // If the skill level is enabled, swap the best PV line with the sub-optimal one

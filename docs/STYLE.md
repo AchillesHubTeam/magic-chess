@@ -147,6 +147,15 @@ multi-PV search, and no score is decisive or tablebase-derived. This is a
 tie-break, not a replacement for the search: it can only choose among moves the
 search already considers equally good.
 
+The tie-break runs once, after the iteration loop has finished, and it only
+reorders the root list: the search has already run, so it changes which
+near-equal move is played and never how much was searched. That is deliberate.
+It is what keeps `bench` totals and the Stockfish 19 identity check exact even
+with the tie-break enabled, and it is why a test cannot detect the feature by
+comparing node counts -- see `TalTrace` below. Moves that failed low are
+candidates too, scored at the far edge of the window: they are legal choices
+inside it, and skipping them used to leave the tie-break with nothing to pick.
+
 **Attack-first move ordering (`TalOrder`).** The move picker normally sorts quiet
 moves by history. With `TalOrder` on, a quiet move that attacks squares of the
 enemy king zone is searched earlier. Ordering changes which lines are visited
@@ -164,6 +173,21 @@ the engine prefers the one with the largest gap. It is a tie-break over moves
 the search already rates equal, and it is off by default. The probe never
 touches the search's tables, never counts nodes, and is inert when `TalFactor`
 is 0, so bench numbers and the Stockfish 19 identity check are unaffected.
+
+The ranking is `ourScore + (TalTrap/100) * theirShallowScore`, so the weight
+interpolates from "pure score, no change" at 0 to "pure blind-spot ranking
+inside the window" at 100. An earlier version multiplied the trap by our own
+score as well, which double-counted our score: the highest-scoring move always
+won, no reordering ever happened, and the first measurements of the tie-break
+were measurements of nothing.
+
+**`TalTrace`.** Off by default. When on, a search from depth 4 upwards prints
+one line, `info string tal top <score> window <cp> cand <n> root <i> trap <i>`,
+saying how many root moves the window held and which one each tie-break picked
+(0 means the search's own best move stayed in front). Every decision this
+engine makes about style is meant to be inspectable, and this is the same idea
+at the root: the policy reports itself instead of being inferred from a node
+count that it cannot change.
 
 ## 6. Why this is not "random sacrifices"
 
@@ -196,7 +220,9 @@ is 0, so bench numbers and the Stockfish 19 identity check are unaffected.
 | `TalOrder` | 0 | attack-first ordering weight for quiet moves (off by default) |
 | `TalTrap` | 0 | weight of the shallow-opponent trap tie-break at the root (off by default) |
 | `TalDepth` | 3 | plies the modelled opponent is allowed to see (1-5) |
+| `TalTrace` | false | print each root tie-break decision as an `info string` |
 
-All values are integers in 0-200 except `TalWindow` (0-50) and `TalDepth` (1-5). Every option is
+All values are integers in 0-200 except `TalWindow` (0-50), `TalDepth` (1-5) and the
+boolean `TalTrace`. Every option is
 read into a process-wide knob struct when it changes, so changing an option
 through UCI takes effect immediately, without a restart.

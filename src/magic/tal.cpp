@@ -232,6 +232,10 @@ void register_options(OptionsMap& options) {
     options.add("TalOrder", Option(0, 0, 200, sync));
     options.add("TalTrap", Option(0, 0, 200, sync));
     options.add("TalDepth", Option(3, 1, 5, sync));
+    // Off by default. When on, every search from depth 4 upwards reports how
+    // many root moves the window held and which one a tie-break picked, so the
+    // root policy is observable instead of a silent guess.
+    options.add("TalTrace", Option(false, sync));
 }
 
 void refresh(const OptionsMap& options) {
@@ -245,6 +249,7 @@ void refresh(const OptionsMap& options) {
     gKnobs.order     = options["TalOrder"];
     gKnobs.trap      = options["TalTrap"];
     gKnobs.depth     = options["TalDepth"];
+    gKnobs.trace     = options["TalTrace"] == "true";
 }
 
 const Knobs& knobs() { return gKnobs; }
