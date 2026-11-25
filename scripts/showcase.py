@@ -137,6 +137,8 @@ def main(argv=None):
     parser.add_argument("pgn", nargs="+", help="PGN file(s) or globs")
     parser.add_argument("--magic", action="append", default=None,
                         help="substring of the Magic Chess name; repeatable (default: Magic)")
+    parser.add_argument("--extra", type=int, default=2,
+                        help="also export this many runners-up so the choice is not forced")
     parser.add_argument("--out", default="showcase")
     args = parser.parse_args(argv)
     args.magic = args.magic or ["Magic"]
@@ -184,6 +186,13 @@ def main(argv=None):
     exporter = chess.pgn.StringExporter(headers=True, variations=False, comments=False)
     pgn_text = game.accept(exporter).strip()
     (out / "best-game.pgn").write_text(pgn_text + "\n", encoding="utf-8")
+    for rank in range(1, min(args.extra, len(games) - 1) + 1):
+        _, meta, other, _ = games[rank]
+        text = other.accept(exporter).strip()
+        (out / ("runner-up-%d.pgn" % rank)).write_text(text + "\n", encoding="utf-8")
+        print("runner-up %d: %d plies, %d checks, %d sacs, mate=%s (score %.1f)"
+              % (rank, meta["plies"], meta["checks"], len(meta["sacrifices"]),
+                 "yes" if meta["mate"] else "no", meta["score"]))
 
     ranking = []
     for rank, (value, meta, other, other_path) in enumerate(games, 1):
