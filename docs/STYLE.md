@@ -147,6 +147,24 @@ multi-PV search, and no score is decisive or tablebase-derived. This is a
 tie-break, not a replacement for the search: it can only choose among moves the
 search already considers equally good.
 
+**Attack-first move ordering (`TalOrder`).** The move picker normally sorts quiet
+moves by history. With `TalOrder` on, a quiet move that attacks squares of the
+enemy king zone is searched earlier. Ordering changes which lines are visited
+first, never a score, so it cannot lose material by itself: the search still
+refutes what is refuted. This is the cheap way to get more attacking lines per
+node.
+
+**Trap tie-break (`TalTrap`, `TalDepth`).** The opponent is not perfect; a
+shallow searcher does not see what is coming. After each candidate root move,
+`Search::Worker::weak_search()` -- a small alpha-beta with no transposition
+table, no pruning, no extensions and no node counting -- plays the position as a
+depth-`TalDepth` player. The gap between our deep score and that shallow view is
+the opponent's blind spot; among moves already within `TalWindow` of the best,
+the engine prefers the one with the largest gap. It is a tie-break over moves
+the search already rates equal, and it is off by default. The probe never
+touches the search's tables, never counts nodes, and is inert when `TalFactor`
+is 0, so bench numbers and the Stockfish 19 identity check are unaffected.
+
 ## 6. Why this is not "random sacrifices"
 
 * Every term is bounded, and the material term can recover at most half of a
@@ -175,7 +193,10 @@ search already considers equally good.
 | `TalRoot` | 0 | scales the root tie-break gain (off by default) |
 | `TalWindow` | 12 | root tie-break window in centipawns |
 | `TalGuard` | 200 | how strictly compensation demands a real pressure edge; 0 restores the ungated term |
+| `TalOrder` | 0 | attack-first ordering weight for quiet moves (off by default) |
+| `TalTrap` | 0 | weight of the shallow-opponent trap tie-break at the root (off by default) |
+| `TalDepth` | 3 | plies the modelled opponent is allowed to see (1-5) |
 
-All values are integers in 0-200 except `TalWindow` (0-50). Every option is
+All values are integers in 0-200 except `TalWindow` (0-50) and `TalDepth` (1-5). Every option is
 read into a process-wide knob struct when it changes, so changing an option
 through UCI takes effect immediately, without a restart.

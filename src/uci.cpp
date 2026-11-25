@@ -179,7 +179,8 @@ void UCIEngine::loop() {
                  "\nIt is released as free software licensed under the GNU GPLv3 License."
                  "\nMagic Chess is normally used with a graphical user interface (GUI) and implements"
                  "\nthe Universal Chess Interface (UCI) protocol to communicate with a GUI, an API, etc."
-                 "\nStyle options: TalFactor, TalAttack, TalSacrifice, TalSiege, TalRoot, TalWindow."
+                 "\nStyle options: TalFactor, TalAttack, TalSacrifice, TalSiege, TalRoot, TalWindow,"
+                 "\nTalGuard, TalOrder, TalTrap, TalDepth."
                  "\nTalFactor 0 restores exact Stockfish 19 search and evaluation behaviour."
                  "\nor read the corresponding README.md and docs/ directory distributed along with this program.\n"
               << sync_endl;

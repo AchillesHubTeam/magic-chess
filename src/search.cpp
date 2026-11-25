@@ -624,38 +624,83 @@ bool Search::Worker::iterative_deepening() {
 
     mainThread->previousTimeReduction = timeReduction;
 
-    // Magic Chess: the Tal-inspired root tie-break. Among root moves that are
-    // within a small score window of the best one, prefer the move that leaves
-    // the most attacking potential on the board. It never overrides a decisive
-    // score, never touches tablebase/mate scores, and is disabled by TalRoot=0.
-    // See docs/STYLE.md for the rationale and the measured Elo cost.
-    if (MagicChess::enabled() && MagicChess::knobs().root > 0 && multiPV == 1
-        && rootMoves.size() > 1 && !is_decisive(rootMoves[0].score)
+    // Magic Chess: the Tal-inspired root policy. Among root moves that the
+    // search already rates as equal within a small window, two opt-in
+    // tie-breaks decide:
+    //   * TalRoot  prefers the move that leaves the most attacking potential;
+    //   * TalTrap  prefers the move a shallow opponent misjudges the most:
+    //              after each candidate, a depth-TalDepth search from the
+    //              opponent's side is compared with our deep score, and the
+    //              gap is the opponent's blind spot.
+    // Neither breaks ties on a decisive score, reaches into tablebase or mate
+    // scores, nor runs at all in multi-PV. Both default to 0, so the shipped
+    // engine plays exactly Stockfish 19's moves plus the evaluation style.
+    // See docs/STYLE.md.
+    if (MagicChess::enabled() && multiPV == 1 && rootMoves.size() > 1
+        && !is_decisive(rootMoves[0].score)
         && rootMoves[0].score < VALUE_TB_WIN_IN_MAX_PLY)
     {
-        const Value window = Value(MagicChess::knobs().window * MagicChess::InternalPerPawn / 100);
+        const auto& knobs  = MagicChess::knobs();
+        const Value window = Value(knobs.window * MagicChess::InternalPerPawn / 100);
         const Value top    = rootMoves[0].score;
 
-        usize bestIdx   = 0;
-        int   bestStyle = MagicChess::move_style(rootPos, rootMoves[0].pv[0]);
+        usize cand = 1;
+        while (cand < rootMoves.size() && cand < 12 && rootMoves[cand].score != -VALUE_INFINITE
+               && top - rootMoves[cand].score <= window)
+            ++cand;
 
-        for (usize i = 1; i < rootMoves.size() && i < 12; ++i)
+        if (knobs.root > 0 && cand > 1)
         {
-            if (rootMoves[i].score == -VALUE_INFINITE || top - rootMoves[i].score > window)
-                break;
-            if (rootMoves[i].is_inexact())
-                continue;
+            usize bestIdx   = 0;
+            int   bestStyle = MagicChess::move_style(rootPos, rootMoves[0].pv[0]);
 
-            const int s = MagicChess::move_style(rootPos, rootMoves[i].pv[0]);
-            if (s > bestStyle)
+            for (usize i = 1; i < cand; ++i)
             {
-                bestStyle = s;
-                bestIdx   = i;
+                if (rootMoves[i].is_inexact())
+                    continue;
+
+                const int s = MagicChess::move_style(rootPos, rootMoves[i].pv[0]);
+                if (s > bestStyle)
+                {
+                    bestStyle = s;
+                    bestIdx   = i;
+                }
             }
+
+            if (bestIdx)
+                std::rotate(rootMoves.begin(), rootMoves.begin() + bestIdx,
+                            rootMoves.begin() + bestIdx + 1);
         }
 
-        if (bestIdx)
-            std::rotate(rootMoves.begin(), rootMoves.begin() + bestIdx, rootMoves.begin() + bestIdx + 1);
+        if (knobs.trap > 0 && cand > 1)
+        {
+            usize  bestIdx = 0;
+            double bestVal = -1e18;
+            bool   have    = false;
+
+            for (usize i = 0; i < cand; ++i)
+            {
+                if (rootMoves[i].is_inexact())
+                    continue;
+
+                // The opponent's shallow view of the position after our move,
+                // turned around: how badly they underestimate our result.
+                const Value  shallow = weak_after(rootPos, rootMoves[i].pv[0], knobs.depth);
+                const double trap    = double(rootMoves[i].score) + double(shallow);
+                const double val     = double(rootMoves[i].score) + knobs.trap / 100.0 * trap;
+
+                if (!have || val > bestVal)
+                {
+                    bestVal = val;
+                    bestIdx = i;
+                    have    = true;
+                }
+            }
+
+            if (have && bestIdx)
+                std::rotate(rootMoves.begin(), rootMoves.begin() + bestIdx,
+                            rootMoves.begin() + bestIdx + 1);
+        }
     }
 
     // If the skill level is enabled, swap the best PV line with the sub-optimal one
@@ -1945,6 +1990,70 @@ TimePoint Search::Worker::elapsed() const {
 Value Search::Worker::evaluate(const Position& pos) {
     return Eval::evaluate(network[numaAccessToken], pos, accumulatorStack, refreshTable,
                           optimism[pos.side_to_move()]);
+}
+
+// Magic Chess: the shallow opponent model used by the root trap tie-break.
+// A plain alpha-beta over the real evaluation, kept deliberately free of every
+// Stockfish search mechanism (no TT, no pruning, no reductions, no node
+// counting), so it is deterministic, cannot disturb the search state, and does
+// not change bench numbers. 'depth' counts the plies the opponent is assumed
+// to see.
+Value Search::Worker::weak_search(Position& pos, int depth, Value alpha, Value beta) {
+
+    MoveList<LEGAL> ml(pos);
+
+    if (!ml.size())
+        return pos.checkers() ? mated_in(0) : VALUE_DRAW;
+
+    if (depth <= 0)
+        return evaluate(pos);
+
+    // Deterministic ordering: captures first, most valuable victim first.
+    std::array<std::pair<int, Move>, MAX_MOVES> moves;
+    usize                                      n = 0;
+
+    for (Move m : ml)
+    {
+        const int key = pos.capture(m) ? int(PieceValue[pos.piece_on(m.to_sq())]) : 0;
+        moves[n++]    = {key, m};
+    }
+
+    std::stable_sort(moves.begin(), moves.begin() + n,
+                     [](const std::pair<int, Move>& a, const std::pair<int, Move>& b) {
+                         return a.first > b.first;
+                     });
+
+    Value best = -VALUE_INFINITE;
+
+    for (usize i = 0; i < n; ++i)
+    {
+        StateInfo st;
+        pos.do_move(moves[i].second, st);
+        const Value v = -weak_search(pos, depth - 1, -beta, -alpha);
+        pos.undo_move(moves[i].second);
+
+        best = std::max(best, v);
+
+        if (best > alpha)
+            alpha = best;
+
+        if (best >= beta)
+            break;
+    }
+
+    return best;
+}
+
+// The value of the position after our move 'm', from the opponent's point of
+// view, as seen by a player who searches only 'depth' plies.
+Value Search::Worker::weak_after(Position& pos, Move m, int depth) {
+
+    StateInfo st;
+    pos.do_move(m, st);
+    const Value v = weak_search(pos, std::max(1, depth - 1), -VALUE_INFINITE, VALUE_INFINITE);
+    pos.undo_move(m);
+
+    return v;
 }
 
 namespace {

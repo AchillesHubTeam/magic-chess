@@ -91,7 +91,8 @@ def test_uci(eng, res):
     opt = [l for l in eng.lines if l.startswith("option name ")]
     opt_names = {l.split()[2] for l in opt}
     required = {"Threads", "Hash", "EvalFile", "TalFactor", "TalAttack",
-                "TalSacrifice", "TalSiege", "TalRoot", "TalWindow", "TalGuard"}
+                "TalSacrifice", "TalSiege", "TalRoot", "TalWindow", "TalGuard",
+                "TalOrder", "TalTrap", "TalDepth"}
     missing = required - opt_names
     res.add("uci/options", not missing,
             ("missing: " + ",".join(sorted(missing))) if missing else
@@ -204,7 +205,33 @@ def test_bench(eng, res):
     n0 = bench("bench 16 1 11")
     res.add("bench/tal-zero-differs", n0 != n1,
             "TalFactor=0 %d nodes, TalFactor=100 %d nodes" % (n0, n1))
+
+    # The new root/ordering hooks must be inert when the style layer is off,
+    # so TalFactor=0 stays bit-for-bit Stockfish 19 even with them enabled.
+    eng.setoption("TalOrder", 100)
+    eng.setoption("TalTrap", 100)
+    eng.isready()
+    n0b = bench("bench 16 1 11")
+    res.add("bench/tal-zero-hooks-inert", n0b == n0,
+            "hooks on, TalFactor=0: %d vs %d" % (n0b, n0))
+
+    # And they must actually change the search when the style layer is on.
     eng.setoption("TalFactor", 100)
+    eng.setoption("TalOrder", 0)
+    eng.setoption("TalTrap", 0)
+    eng.isready()
+    n2 = bench("bench 16 1 11")
+    res.add("bench/tal-defaults-restored", n2 == n1, "%d vs %d" % (n2, n1))
+    eng.setoption("TalOrder", 100)
+    eng.isready()
+    n3 = bench("bench 16 1 11")
+    res.add("bench/tal-order-active", n3 != n1, "TalOrder=100 %d vs %d" % (n3, n1))
+    eng.setoption("TalOrder", 0)
+    eng.setoption("TalTrap", 100)
+    eng.isready()
+    n4 = bench("bench 16 1 11")
+    res.add("bench/tal-trap-active", n4 != n1, "TalTrap=100 %d vs %d" % (n4, n1))
+    eng.setoption("TalTrap", 0)
     eng.isready()
     return n1
 

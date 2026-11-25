@@ -229,6 +229,9 @@ void register_options(OptionsMap& options) {
     options.add("TalRoot", Option(0, 0, 200, sync));
     options.add("TalWindow", Option(12, 0, 50, sync));
     options.add("TalGuard", Option(200, 0, 200, sync));
+    options.add("TalOrder", Option(0, 0, 200, sync));
+    options.add("TalTrap", Option(0, 0, 200, sync));
+    options.add("TalDepth", Option(3, 1, 5, sync));
 }
 
 void refresh(const OptionsMap& options) {
@@ -239,6 +242,9 @@ void refresh(const OptionsMap& options) {
     gKnobs.root      = options["TalRoot"];
     gKnobs.window    = options["TalWindow"];
     gKnobs.guard     = options["TalGuard"];
+    gKnobs.order     = options["TalOrder"];
+    gKnobs.trap      = options["TalTrap"];
+    gKnobs.depth     = options["TalDepth"];
 }
 
 const Knobs& knobs() { return gKnobs; }
@@ -304,6 +310,29 @@ bool siege(const Position& pos) {
 
     const int n = popcount(att);
     return n >= 2 || (n == 1 && pos.count<QUEEN>(us) > 0);
+}
+
+int order_bonus(const Position& pos, Move m) {
+
+    if (!enabled() || gKnobs.order == 0)
+        return 0;
+
+    const Square    to = m.to_sq();
+    const PieceType pt = type_of(pos.moved_piece(m));
+
+    if (pt == KING)
+        return 0;
+
+    const Color    us   = pos.side_to_move();
+    const Square   ksq  = pos.square<KING>(~us);
+    const Bitboard zone = attacks_bb<KING>(ksq);
+
+    const Bitboard hit = pt == PAWN
+                       ? (us == WHITE ? pawn_attacks_bb<WHITE>(square_bb(to))
+                                      : pawn_attacks_bb<BLACK>(square_bb(to)))
+                       : attacks_bb(pt, to, pos.pieces());
+
+    return popcount(hit & zone);
 }
 
 int move_style(Position& pos, Move m) {

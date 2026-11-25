@@ -81,6 +81,7 @@ DEFAULTS = {
     "hash_mb": 64,
     "maxmoves": 300,     # adjudicate as a draw after 300 full moves
     "book": "8moves",    # "8moves", "8moves-pgn" (full games from move 1), "project"
+    "magic_opts": [],    # extra UCI options for the Magic Chess side, e.g. TalOrder=100
     "project_pairs": 52,
     "match_source": True,
     "match_release": True,
@@ -935,20 +936,33 @@ def prepare(self):
     return self
 
 
+def magic_engines(self, binary, label):
+    """The Magic Chess side, with the extra Tal options of this experiment."""
+    extras = list(self.cfg.get("magic_opts") or [])
+    tag    = ""
+    if extras:
+        # Keep the engine name unique per configuration so the PGN stays
+        # readable when several configurations meet the same opponent.
+        tag = "-" + "-".join(e.replace("=", "") for e in extras)
+    return {
+        "cmd": str(binary),
+        "name": label + tag,
+        "options": ["option.TalFactor=100"] + ["option.%s" % e for e in extras],
+    }
+
+
 def play_all(self):
     """Plays the source-built match and the released-binary match."""
     self.results = []
     if self.cfg["match_source"]:
         engines = [
-            {"cmd": str(self.magic_bin), "name": "MagicChess-source",
-             "options": ["option.TalFactor=100"]},
+            self.magic_engines(self.magic_bin, "MagicChess-source"),
             {"cmd": str(self.sf_bin), "name": "Stockfish19-source", "options": []},
         ]
         self.results.append(self.play(engines, "match-source"))
     if self.cfg["match_release"]:
         engines = [
-            {"cmd": str(self.magic_release), "name": "MagicChess-release",
-             "options": ["option.TalFactor=100"]},
+            self.magic_engines(self.magic_release, "MagicChess-release"),
             {"cmd": str(self.sf_bin), "name": "Stockfish19-source", "options": []},
         ]
         self.results.append(self.play(engines, "match-release"))
@@ -1015,6 +1029,9 @@ def main(argv=None):
     parser.add_argument("--nodes", type=int, default=None)
     parser.add_argument("--book", default=None,
                         choices=["8moves", "8moves-pgn", "project"])
+    parser.add_argument("--magic-opt", action="append", default=None,
+                        metavar="NAME=VALUE",
+                        help="extra UCI option for the Magic Chess side (repeatable)")
     parser.add_argument("--no-release-match", action="store_true")
     parser.add_argument("--sprt", default=None)
     args = parser.parse_args(argv)
@@ -1028,7 +1045,7 @@ def main(argv=None):
         return 0
 
     context = Context(work=args.work, pairs=args.pairs, nodes=args.nodes, book=args.book,
-                      sprt=args.sprt)
+                      sprt=args.sprt, magic_opts=args.magic_opt)
     if args.no_release_match:
         context.cfg["match_release"] = False
     try:

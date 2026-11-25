@@ -387,6 +387,13 @@ class Worker {
 
     Value evaluate(const Position&);
 
+    // Magic Chess root probes. weak_search() is a small, self-contained
+    // alpha-beta (no TT, no pruning, no extensions) over the real evaluation;
+    // it models an opponent who does not see the attack. weak_after() returns
+    // that opponent's view of the position after one of our root moves.
+    Value weak_search(Position& pos, int depth, Value alpha, Value beta);
+    Value weak_after(Position& pos, Move m, int depth);
+
     LimitsType limits;
 
     usize              pvIdx, pvLast;

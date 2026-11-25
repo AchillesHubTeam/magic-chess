@@ -59,6 +59,9 @@ struct Knobs {
     int root        = 100;  // weight of the root style tie-break
     int window      = 12;   // root tie-break window in centipawns
     int guard       = 200;  // how strictly compensation demands a real attack
+    int order       = 0;    // attack-first move ordering (0 = Stockfish order)
+    int trap        = 0;    // root tie-break towards moves a shallow player misjudges
+    int depth       = 3;    // plies the modelled opponent is allowed to see
 };
 
 // Registers the Tal* UCI options on the engine option map.
@@ -93,6 +96,11 @@ bool siege(const Stockfish::Position& pos);
 
 // Style score of a root move (higher = more Tal). Makes and unmakes the move.
 int move_style(Stockfish::Position& pos, Stockfish::Move m);
+
+// Move-ordering bonus: how many squares of the enemy king zone the move
+// attacks (0 when TalOrder is off or TalFactor is 0). Cheap enough for the
+// move picker; it changes only the order in which moves are searched.
+int order_bonus(const Stockfish::Position& pos, Stockfish::Move m);
 
 }  // namespace MagicChess
 

@@ -1,0 +1,66 @@
+name: Style lab
+
+# One build, a few configurations, a few games each: the fast loop used while
+# developing a new style knob. It is a smoke test with numbers, not a rating
+# measurement (see docs/RESULTS.md for the protocol that decides Elo).
+
+on:
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: "Opening pairs per configuration (2 games each)"
+        required: false
+        default: "25"
+      nodes:
+        description: "Nodes per move"
+        required: false
+        default: "3000"
+      configs:
+        description: "Comma-separated: base,order,trap,both"
+        required: false
+        default: "base,order,trap,both"
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    name: lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/.mcbench
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install python-chess
+        run: python -m pip install --quiet python-chess
+      - name: Cache the NNUE network
+        uses: actions/cache@v4
+        with:
+          path: .mcbench/stockfish19/src/nn-1a298aa575a0.nnue
+          key: nnue-nn-1a298aa575a0
+      - name: Run the lab
+        run: |
+          set -euo pipefail
+          python -u notebooks/mcbench.py prepare --pairs ${{ inputs.pairs }} \
+            --nodes ${{ inputs.nodes }} --book 8moves --work "$WORK" \
+            --no-release-match 2>&1 | tee prepare.log
+          python -u scripts/lab.py --work "$WORK" --pairs ${{ inputs.pairs }} \
+            --nodes ${{ inputs.nodes }} --configs "${{ inputs.configs }}" 2>&1 | tee lab.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: style-lab
+          include-hidden-files: true
+          path: |
+            .mcbench/mcbench/lab.md
+            .mcbench/mcbench/lab-*.pgn
+            .mcbench/mcbench/lab-*.log
+            lab.log
+            prepare.log
+          if-no-files-found: warn
