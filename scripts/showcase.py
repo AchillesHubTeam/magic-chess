@@ -53,13 +53,15 @@ def review(game, needle):
     board = game.board()
     checks = 0
     zone_moves = 0
-    sacrifices = []          # (ply, san, material swing)
+    sacrifices = []          # dicts: ply, san, swing, major, kept
     worst_deficit = 0
     peak_lead = 0
     for index, move in enumerate(moves):
         mover = board.turn
         before = material(board, colour) - material(board, not colour)
         san = board.san(move)
+        piece = board.piece_at(move.from_square)
+        piece_type = piece.piece_type if piece else chess.PAWN
         board.push(move)
         after = material(board, colour) - material(board, not colour)
         worst_deficit = min(worst_deficit, after)
@@ -71,29 +73,54 @@ def review(game, needle):
         zone = chess.BB_KING_ATTACKS[board.king(not colour)] | chess.BB_SQUARES[board.king(not colour)]
         if board.attacks(move.to_square) & zone:
             zone_moves += 1
-        # The opponent replies with a capture: how much material does it cost?
+        # The opponent replies with a capture: how much material does it cost,
+        # and is the investment still missing six plies later? A sacrifice that
+        # is immediately recovered is a trade, not a sacrifice.
         if index + 1 < len(moves) and not board.is_game_over():
             reply = moves[index + 1]
             if board.is_capture(reply):
                 board.push(reply)
                 swing = (material(board, colour) - material(board, not colour)) - after
+                kept = False
+                if swing <= -150 and index + 7 < len(moves):
+                    for follow in moves[index + 2:index + 8]:
+                        board.push(follow)
+                    kept = (material(board, colour) - material(board, not colour)) <= after - 100
+                    for _ in range(6):
+                        board.pop()
                 board.pop()
-                if swing <= -100 and before > -100:
-                    sacrifices.append((index + 1, san, swing))
+                if swing <= -150 and before > -150 and index + 1 <= 100:
+                    sacrifices.append({
+                        "ply": index + 1,
+                        "san": san,
+                        "swing": swing,
+                        "major": piece_type in (chess.QUEEN, chess.ROOK),
+                        "kept": kept,
+                    })
     final_lead = material(board, colour) - material(board, not colour)
     mate = board.is_checkmate() and board.turn != colour
-    score = (40.0 if mate else 0.0)
-    score += 8.0 * len(sacrifices)
-    score += 1.5 * checks
-    score += 0.4 * zone_moves
-    score += max(0, peak_lead) / 100.0
-    score += min(len(moves), 120) / 40.0
+    major = sum(1 for s in sacrifices if s["major"] and s["kept"])
+    minor = sum(1 for s in sacrifices if not s["major"] and s["kept"])
+    score = 0.0
+    score += 14.0 * major
+    score += 6.0 * minor
+    score += 0.8 * checks
+    score += 0.25 * zone_moves
+    if mate:
+        score += 30.0
+        for bound, bonus in ((120, 20.0), (90, 15.0), (70, 10.0)):
+            if len(moves) <= bound:
+                score += bonus
+    score -= 0.2 * len(moves)
+    score += max(0, peak_lead) / 200.0
     return {
         "colour": colour,
         "plies": len(moves),
         "checks": checks,
         "zone_moves": zone_moves,
         "sacrifices": sacrifices,
+        "major": major,
+        "minor": minor,
         "worst_deficit": worst_deficit,
         "peak_lead": peak_lead,
         "final_lead": final_lead,
@@ -106,8 +133,9 @@ def key_positions(game, info, limit=4):
     """FENs worth pasting into chess.com: each sacrifice, plus the finish."""
     moves = list(game.mainline_moves())
     board = game.board()
-    wanted = {ply: "sacrifice %s (%+d centipawns)" % (san, swing)
-              for ply, san, swing in info["sacrifices"]}
+    wanted = {item["ply"]: "sacrifice %s (%+d centipawns, held %s)"
+              % (item["san"], item["swing"], "for good" if item["kept"] else "briefly")
+              for item in info["sacrifices"] if item["major"] or item["kept"]}
     out = []
     for index, move in enumerate(moves):
         board.push(move)
@@ -175,9 +203,11 @@ def main(argv=None):
         "%d plies, Magic Chess with %s" % (info["plies"], side),
         "checkmate" if info["mate"] else "won on the board",
         "%d checks, %d moves that land on the enemy king zone" % (info["checks"], info["zone_moves"]),
-        "%d sacrifice(s): %s" % (len(info["sacrifices"]),
-                                 ", ".join("%s at ply %d" % (san, ply)
-                                           for ply, san, _ in info["sacrifices"]) or "none"),
+        "%d sacrificed piece(s) still missing six plies later (%d of them a queen or rook): %s"
+        % (info["major"] + info["minor"],
+           info["major"],
+           ", ".join("%s at ply %d" % (item["san"], item["ply"])
+                     for item in info["sacrifices"] if item["kept"]) or "none"),
         ("went %.1f pawns down at the worst point and still won" % (-info["worst_deficit"] / pawns))
         if info["worst_deficit"] < 0 else "never behind on material",
         "final material difference %+.1f pawns" % (info["final_lead"] / pawns),
@@ -206,7 +236,7 @@ def main(argv=None):
         "Magic Chess wins: %d of %d game(s), ranked by spectacle score\n\n" % (len(games), total)
         + "\n".join(ranking) + "\n", encoding="utf-8")
 
-    positions = key_positions(game, info)
+    positions = [(0, "start of the game", game.board().fen())] + key_positions(game, info)
     (out / "key-positions.txt").write_text(
         "\n\n".join("ply %d (%s)\n%s" % (ply, label, fen) for ply, label, fen in positions) + "\n",
         encoding="utf-8")
@@ -225,6 +255,10 @@ def main(argv=None):
         "## Final position",
         "",
         "    " + positions[-1][2],
+        "",
+        "Start position, if chess.com asks where the game begins:",
+        "",
+        "    " + positions[0][2],
         "",
         "## The game",
         "",

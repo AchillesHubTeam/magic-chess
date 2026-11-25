@@ -10,7 +10,7 @@ on:
       pairs:
         description: "Opening pairs (2 games each)"
         required: false
-        default: "100"
+        default: "200"
       nodes:
         description: "Nodes per move"
         required: false
@@ -60,6 +60,7 @@ jobs:
         if: always()
         with:
           name: showcase
+          include-hidden-files: true
           path: |
             showcase/**
             match.log
