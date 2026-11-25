@@ -64,6 +64,11 @@ jobs:
             --json-out tests/results.json \
             ${{ matrix.slow && '--slow' || '' }}
 
+      - name: Check the opening book
+        run: |
+          python3 -m pip install --quiet python-chess
+          python3 tests/check_book.py book/talon.pgn
+
       - name: Benchmark (NPS)
         run: src/magic-chess bench 16 1 13 2>&1 | tee bench.txt
 
