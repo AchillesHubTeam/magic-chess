@@ -80,7 +80,7 @@ DEFAULTS = {
     "threads": 1,
     "hash_mb": 64,
     "maxmoves": 300,     # adjudicate as a draw after 300 full moves
-    "book": "8moves",    # "8moves" (third-party) or "project" (this project)
+    "book": "8moves",    # "8moves", "8moves-pgn" (full games from move 1), "project"
     "project_pairs": 52,
     "match_source": True,
     "match_release": True,
@@ -231,6 +231,8 @@ class Context:
         self.arch = detect_arch()
         self.token = token or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         self.facts = {}
+        self.openings_epd = None
+        self.openings_pgn = None
         self.headers = dict(UA)
         if self.token:
             self.headers["Authorization"] = "Bearer " + self.token
@@ -524,6 +526,25 @@ class Context:
         import chess
         import chess.pgn
         positions = []
+        if self.cfg["book"] == "8moves-pgn":
+            # Hand cutechess the book as a PGN book instead of converting it to
+            # EPD positions: it replays the book moves on the board, so the
+            # written games start at White's first move and can be reviewed as
+            # ordinary games.
+            archive = download(BOOK_URL, self.work / "8moves_v3.pgn.zip")
+            with zipfile.ZipFile(archive) as bundle:
+                name = [n for n in bundle.namelist() if n.endswith(".pgn")][0]
+                bundle.extract(name, self.work)
+                source = self.work / name
+            dest = self.work / "openings.pgn"
+            shutil.copyfile(source, dest)
+            self.openings_pgn = dest
+            self.facts["pairs"] = int(self.cfg["pairs"])
+            self.facts["games"] = 2 * int(self.cfg["pairs"])
+            self.facts["book_source"] = BOOK_URL + " (PGN book: games start at move 1)"
+            say("  %d book lines -> %d games, each starting from White's first move"
+                % (self.facts["pairs"], self.facts["games"]))
+            return dest
         if self.cfg["book"] == "8moves":
             archive = download(BOOK_URL, self.work / "8moves_v3.pgn.zip")
             with zipfile.ZipFile(archive) as bundle:
@@ -592,7 +613,6 @@ class Context:
             self.cute,
             "-recover",
             "-maxmoves", str(self.cfg["maxmoves"]),
-            "-openings", "file=%s" % self.openings_epd, "format=epd",
             "order=sequential", "policy=round",
             # -repeat 2 plays each opening twice and swaps sides after each game,
             # so every position is measured with both colours.
@@ -603,6 +623,10 @@ class Context:
             "-ratinginterval", str(max(1, pairs // 5)),
             "-pgnout", str(pgn),
         ]
+        if self.openings_pgn is not None:
+            argv += ["-openings", "file=%s" % self.openings_pgn, "format=pgn"]
+        else:
+            argv += ["-openings", "file=%s" % self.openings_epd, "format=epd"]
         for engine in engines:
             argv += ["-engine", "cmd=%s" % engine["cmd"], "name=%s" % engine["name"]]
             argv += engine.get("options", [])
@@ -965,6 +989,8 @@ def load(self):
     self.results = state["results"]
     self.cfg.update(state.get("cfg", {}))
     self.openings_epd = Path(self.work / "openings.epd")
+    saved_pgn = self.work / "openings.pgn"
+    self.openings_pgn = saved_pgn if saved_pgn.exists() else None
     self.magic_bin = self.magic_src / "src" / ("magic-chess" + self.exe_suffix)
     self.sf_bin = self.sf_src / "src" / ("stockfish" + self.exe_suffix)
     self.magic_release = None
@@ -986,7 +1012,8 @@ def main(argv=None):
     parser.add_argument("--work", default=None)
     parser.add_argument("--pairs", type=int, default=None)
     parser.add_argument("--nodes", type=int, default=None)
-    parser.add_argument("--book", default=None, choices=["8moves", "project"])
+    parser.add_argument("--book", default=None,
+                        choices=["8moves", "8moves-pgn", "project"])
     parser.add_argument("--no-release-match", action="store_true")
     parser.add_argument("--sprt", default=None)
     args = parser.parse_args(argv)

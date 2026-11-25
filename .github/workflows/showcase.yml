@@ -10,11 +10,15 @@ on:
       pairs:
         description: "Opening pairs (2 games each)"
         required: false
-        default: "200"
+        default: "150"
       nodes:
         description: "Nodes per move"
         required: false
         default: "15000"
+      book:
+        description: "Opening book: 8moves, 8moves-pgn (games start at move 1), project"
+        required: false
+        default: "8moves"
 
 permissions:
   contents: read
@@ -45,6 +49,7 @@ jobs:
           set -euo pipefail
           timeout --signal=INT 4500 python -u notebooks/mcbench.py all \
             --pairs ${{ inputs.pairs }} --nodes ${{ inputs.nodes }} \
+            --book ${{ inputs.book }} \
             --no-release-match --work "$WORK" 2>&1 | tee match.log
       - name: Pick the best win
         run: |
