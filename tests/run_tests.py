@@ -249,7 +249,11 @@ def test_tal_root(eng, res):
     Its own trace line is the observable: a bench total cannot show it, because
     the tie-break runs after the search and only reorders equal-scoring moves.
     """
-    FEN = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+    # Found by scanning the 18 book lines for a position where both tie-breaks
+    # actually pick a different move: on most positions the search's best move is
+    # also the most aggressive one, and then there is nothing to choose. A test
+    # that asserts a pick on an arbitrary position would be flaky by design.
+    FEN = "rnb1kb1r/pp2pppp/2p2n2/q7/3P4/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 6"
 
     def trace_lines():
         return [l for l in eng.lines if l.startswith("info string tal ")]
@@ -271,7 +275,7 @@ def test_tal_root(eng, res):
         if m:
             cand, root, trap = (int(g) for g in m.groups())
     res.add("tal/root-window", bool(cand) and cand >= 2, "cand=%s" % cand)
-    res.add("tal/tie-break-picks", bool(root or trap), "root=%s trap=%s" % (root, trap))
+    res.add("tal/tie-break-picks", bool(root) and bool(trap), "root=%s trap=%s" % (root, trap))
 
     # Off by default: a normal search must stay quiet.
     eng.setoption("TalTrace", "false")
