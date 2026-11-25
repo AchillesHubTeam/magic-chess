@@ -690,8 +690,14 @@ bool Search::Worker::iterative_deepening() {
                 // high while our deep score is also high means they are being
                 // led into a position they misjudge.
                 const Value  shallow = weak_after(rootPos, rootMoves[i].pv[0], knobs.depth);
-                const double trap    = double(ours) + double(shallow);
-                const double val     = double(ours) + knobs.trap / 100.0 * trap;
+                // Ranking: our own score, plus the opponent's shallow optimism
+                // about the same position. Weight 0 is pure score (no change);
+                // 100 is pure blind-spot ranking among moves already inside the
+                // window. The previous form added our score a second time, so it
+                // always picked the highest-scoring move and never reordered
+                // anything at all.
+                const double w   = std::min(1.0, std::max(0.0, knobs.trap / 100.0));
+                const double val = double(ours) + w * double(shallow);
 
                 if (!have || val > bestVal)
                 {

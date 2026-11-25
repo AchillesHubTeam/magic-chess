@@ -30,3 +30,7 @@ tests/bench_tmp.epd
 showcase/
 lab.log
 prepare.log
+# Local scratch
+/.tmp_*
+/_win/
+/_lab*/
