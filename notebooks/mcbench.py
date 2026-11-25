@@ -613,7 +613,6 @@ class Context:
             self.cute,
             "-recover",
             "-maxmoves", str(self.cfg["maxmoves"]),
-            "order=sequential", "policy=round",
             # -repeat 2 plays each opening twice and swaps sides after each game,
             # so every position is measured with both colours.
             "-repeat", "2",
@@ -624,9 +623,11 @@ class Context:
             "-pgnout", str(pgn),
         ]
         if self.openings_pgn is not None:
-            argv += ["-openings", "file=%s" % self.openings_pgn, "format=pgn"]
+            argv += ["-openings", "file=%s" % self.openings_pgn, "format=pgn",
+                     "order=sequential", "policy=round"]
         else:
-            argv += ["-openings", "file=%s" % self.openings_epd, "format=epd"]
+            argv += ["-openings", "file=%s" % self.openings_epd, "format=epd",
+                     "order=sequential", "policy=round"]
         for engine in engines:
             argv += ["-engine", "cmd=%s" % engine["cmd"], "name=%s" % engine["name"]]
             argv += engine.get("options", [])
