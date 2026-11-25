@@ -29,8 +29,9 @@ from showcase import review
 CONFIGS = {
     "base": [],
     "order": ["TalOrder=100"],
-    "trap": ["TalTrap=100"],
-    "both": ["TalOrder=100", "TalTrap=100"],
+    "root": ["TalRoot=100", "TalWindow=50"],
+    "trap": ["TalTrap=100", "TalWindow=50"],
+    "both": ["TalOrder=100", "TalTrap=100", "TalWindow=50"],
 }
 
 
@@ -78,7 +79,7 @@ def main(argv=None):
     parser.add_argument("--pairs", type=int, default=25)
     parser.add_argument("--nodes", type=int, default=3000)
     parser.add_argument("--book", default="8moves")
-    parser.add_argument("--configs", default="base,order,trap,both")
+    parser.add_argument("--configs", default="base,order,root,trap,both")
     args = parser.parse_args(argv)
 
     unknown = [t for t in args.configs.split(",") if t.strip() and t.strip() not in CONFIGS]

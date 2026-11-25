@@ -16,9 +16,9 @@ on:
         required: false
         default: "3000"
       configs:
-        description: "Comma-separated: base,order,trap,both"
+        description: "Comma-separated: base,order,root,trap,both"
         required: false
-        default: "base,order,trap,both"
+        default: "base,order,root,trap,both"
       book:
         description: "8moves, 8moves-pgn, project or talon"
         required: false
