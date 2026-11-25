@@ -76,6 +76,7 @@ jobs:
           set -euo pipefail
           git clone --quiet --filter=blob:none https://github.com/official-stockfish/nnue-pytorch.git trainer
           git -C trainer checkout --quiet HEAD
+          cd trainer
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet -r requirements.txt
