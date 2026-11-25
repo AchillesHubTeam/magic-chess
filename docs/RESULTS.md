@@ -15,10 +15,10 @@ natively on a Windows runner.
 
 | binary | tests |
 | --- | --- |
-| Linux AVX2, GCC (with the slow perft and bench cases) | 51 passed, 0 failed |
-| Linux AVX2, Clang | 49 passed, 0 failed |
-| Linux SSE4.1+POPCNT, GCC | 49 passed, 0 failed |
-| Windows x86-64 AVX2 | 49 passed, 0 failed |
+| Linux AVX2, GCC (with the slow perft and bench cases) | 59 passed, 0 failed |
+| Linux AVX2, Clang | 57 passed, 0 failed |
+| Linux SSE4.1+POPCNT, GCC | 57 passed, 0 failed |
+| Windows x86-64 AVX2 | 57 passed, 0 failed |
 
 The suite covers the UCI handshake and identifiers, the option set, perft
 against six positions, FEN handling through `position fen` and `d`, make/unmake
@@ -27,6 +27,16 @@ depth, mate finding, multithreaded search, deterministic `bench`, the NNUE
 network (embedded, loaded, evaluated, externally reloadable), the style layer
 (trace output, and the `TalFactor=0` difference), and a set of pinned
 positions that must not change without a deliberate update.
+
+The style tests deserve one sentence, because two earlier versions of them were
+wrong in an instructive way. They now drive `TalTrace`, which prints the root
+tie-break decision, and assert on a position taken from the opening book where
+the window holds three moves and both tie-breaks really do pick a different one.
+Asking a `bench` node count to prove the root tie-break works cannot succeed:
+by design the tie-break runs after the iteration loop, so it changes which move
+is played and never how much was searched. The test now asserts the invariant
+that design implies -- bench totals stay identical -- and the move machinery is
+checked through its own trace.
 
 ## 2. Identity with Stockfish 19
 
@@ -233,8 +243,75 @@ in CI, which is why [LIMITATIONS.md](LIMITATIONS.md) says so explicitly.
 | Matches | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45405259340 | the 104-game match against Stockfish 19 and the style ablation, with PGNs |
 | Benchmarks | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45405259431 | throughput, memory and the cost of the style layer |
 | Tuning | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45400976795 | the six-configuration grid that chose the shipped defaults |
+| Style lab (talon book) | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45632271559 | 36 games from the sharp PGN opening book, with the style metrics in section 7 |
+| Style lab (hook ablation) | https://github.com/AchillesHubTeam/magic-chess/actions/runs/45639483978 | the five-configuration comparison at 15,000 nodes in section 7 |
 | First release measurements (superseded) | CI https://github.com/AchillesHubTeam/magic-chess/actions/runs/45397009363, Matches https://github.com/AchillesHubTeam/magic-chess/actions/runs/45394738791 | the 46.2% build, kept because the diagnosis above is derived from its PGNs |
 
 Artifacts are attached to each run and are kept for the repository's retention
 period; the PGNs in the Matches artifacts are the raw evidence for every score
 in section 4.
+
+## 7. The search hooks, measured and left off
+
+Three hooks sit beside the evaluation layer: `TalOrder` (attack-first ordering of
+quiet moves), `TalRoot` (root tie-break towards the most aggressive near-equal
+move) and `TalTrap`/`TalDepth` (root tie-break towards the move a shallow
+opponent misjudges). All three default to 0, and this is why.
+
+Style lab, run [45639483978](https://github.com/AchillesHubTeam/magic-chess/actions/runs/45639483978)
+at commit `69dc964`: 20 opening pairs (40 games per configuration), 15,000 nodes
+per move, the `8moves` book, each configuration against the same Stockfish 19
+build. Every row was checked against the base row game by game.
+
+| configuration | score | checks/game | zone moves/game | plies/game | games that changed |
+| --- | --- | --- | --- | --- | --- |
+| base (shipped defaults) | 50.0% | 7.62 | 24.85 | 132.8 | -- |
+| `TalOrder=100` | 50.0% | 7.62 | 24.85 | 132.8 | **0 / 40** |
+| `TalRoot=100 TalWindow=50` | 50.0% | 7.50 | 24.77 | 133.7 | **11 / 40** |
+| `TalTrap=100 TalWindow=50` | 50.0% | 7.62 | 24.85 | 132.8 | **0 / 40** |
+| `TalOrder=100 TalTrap=100 TalWindow=50` | 50.0% | 7.62 | 24.85 | 132.8 | **0 / 40** |
+
+Two of the three hooks changed no game at all, and the one that did change
+games moved the style metrics by less than the noise between two lab runs. That
+is the honest reading, and it decides the defaults: an option that does not
+change the play is not a personality, it is a label, and this project does not
+ship labels. The hooks stay available, they stay observable through `TalTrace`,
+and they stay off.
+
+The instruments found three real bugs on the way, and it is worth recording them
+because each one produced measurements of nothing:
+
+1. The trap weight multiplied a term that already contained our own score, so
+   the highest-scoring move always won and no reordering could ever happen.
+2. The tie-break block was reachable, but skipped every root move that had
+   failed low -- which, with a single PV line, is almost all of them. One
+   candidate remained, so there was nothing to choose between. `TalTrace` now
+   prints the candidate count, and a test asserts it is greater than one.
+3. The "tie-break is active" test required a different `bench` node count. By
+   design the tie-break runs after the search, so it cannot change the node
+   count; the test was asserting the opposite of the design and was replaced.
+
+`TalOrder` is the interesting case. It is measurably active -- 890,360 nodes
+against 775,068 for the same `bench 16 1 11`, and different best moves on
+single positions -- and yet it changed 0 of 40 games at 15,000 nodes. Ordering
+changes which lines a node budget reaches, not which move a completed search
+prefers, and at these depths the completed search is the same. It is kept as an
+option for higher budgets, not as a claim about the shipped engine.
+
+### The style book
+
+`book/talon.pgn` holds 18 sharp opening lines as complete PGN games (King's
+Gambit, Evans, Keres, Grand Prix, Winawer, Dutch, Samisch, Grunfeld, Vienna and
+friends). The games start from the initial position, so cutechess replays them
+from move 1 and an exported game never carries a `[FEN]` header, which is what
+makes a PGN pasteable into a site like chess.com. `tests/check_book.py` checks
+legality, distinctness and minimum length in CI; `scripts/lab.py --book talon`
+and the `Style lab` workflow use it.
+
+| run | book | games | score | checks/game | zone moves/game | minor sacs/game | major sacs/game | plies/game |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [45632271559](https://github.com/AchillesHubTeam/magic-chess/actions/runs/45632271559) | talon | 36 | 52.8% | 8.56 | 30.86 | 2.11 | 1.17 | 173.4 |
+
+The book is sharper than `8moves` and the games are longer, which is the point:
+sharp lines give the evaluation layer something to work with, and the style
+metrics rise with them.
