@@ -75,6 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet --filter=blob:none https://github.com/official-stockfish/nnue-pytorch.git trainer
+          git -C trainer checkout --quiet HEAD
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install --quiet -r requirements.txt
@@ -140,6 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet --depth 1 https://github.com/official-stockfish/nnue-pytorch.git trainer
+          git -C trainer checkout --quiet HEAD
           g++ -O2 -std=c++17 -I trainer/data_loader/cpp/lib tools/binpack_writer.cpp -o binpack_writer -lzstd
       - name: Self-play
         run: |
@@ -193,6 +195,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet --filter=blob:none https://github.com/official-stockfish/nnue-pytorch.git trainer
+          git -C trainer checkout --quiet HEAD
           cd trainer
           git checkout --quiet "${{ needs.roundtrip.outputs.sha }}"
           python -m pip install --quiet --upgrade pip
