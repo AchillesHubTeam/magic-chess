@@ -66,6 +66,7 @@ CUTECHESS_URL = ("https://github.com/cutechess/cutechess/releases/download/"
 CUTECHESS_TAG = "v1.3.1"
 
 BOOK_URL = "https://github.com/official-stockfish/books/raw/master/8moves_v3.pgn.zip"
+REPO_ROOT = Path(__file__).resolve().parents[1]   # the checkout that holds book/
 
 ASSETS = {
     "avx2": "magic-chess-x86-64-avx2-linux.tar.gz",
@@ -531,7 +532,7 @@ class Context:
             # The project's own book: sharp, sound opening lines, handed to
             # cutechess as a PGN book so every game starts at move 1 from a
             # position where the attack is already on the agenda.
-            source = self.magic_src / "book" / "talon.pgn"
+            source = REPO_ROOT / "book" / "talon.pgn"
             if not source.exists():
                 raise RuntimeError("%s is missing; run from a full checkout" % source)
             dest = self.work / "openings.pgn"
@@ -1027,6 +1028,23 @@ def load(self):
     self.magic_bin = self.magic_src / "src" / ("magic-chess" + self.exe_suffix)
     self.sf_bin = self.sf_src / "src" / ("stockfish" + self.exe_suffix)
     self.magic_release = None
+    # The referee is not in the saved state; find the copy the prepare step
+    # already extracted, and only fall back to downloading it again if it is
+    # gone. Without this a second process could not play a single game.
+    root = self.work / "cutechess"
+    found = [p for p in root.rglob("cutechess-cli") if p.is_file()] if root.exists() else []
+    if found:
+        binary = found[0]
+        binary.chmod(0o755)
+        env = dict(os.environ)
+        libdir = binary.parent.parent / "lib"
+        if libdir.is_dir():
+            env["LD_LIBRARY_PATH"] = str(libdir) + (":" + env["LD_LIBRARY_PATH"]
+                                                    if env.get("LD_LIBRARY_PATH") else "")
+        self.cute = str(binary)
+        self.cute_env = env
+    else:
+        self.step_cutechess()
     return self
 
 

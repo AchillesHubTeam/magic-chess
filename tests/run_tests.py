@@ -228,9 +228,13 @@ def test_bench(eng, res):
     res.add("bench/tal-order-active", n3 != n1, "TalOrder=100 %d vs %d" % (n3, n1))
     eng.setoption("TalOrder", 0)
     eng.setoption("TalTrap", 100)
+    # A wider window gives the tie-break more than one candidate, which is the
+    # only way its effect on the search can be observed at all.
+    eng.setoption("TalWindow", 50)
     eng.isready()
     n4 = bench("bench 16 1 11")
     res.add("bench/tal-trap-active", n4 != n1, "TalTrap=100 %d vs %d" % (n4, n1))
+    eng.setoption("TalWindow", 12)
     eng.setoption("TalTrap", 0)
     eng.isready()
     return n1

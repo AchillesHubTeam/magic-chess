@@ -680,14 +680,18 @@ bool Search::Worker::iterative_deepening() {
 
             for (usize i = 0; i < cand; ++i)
             {
-                if (rootMoves[i].is_inexact())
-                    continue;
-
-                // The opponent's shallow view of the position after our move,
-                // turned around: how badly they underestimate our result.
+                // A move that failed low has no score of its own, but it is
+                // still inside the window and still a candidate, so treat it
+                // as the window edge instead of skipping it. Skipping left the
+                // tie-break with a single exact move in almost every position,
+                // which is why the first version never changed a move.
+                const Value ours    = rootMoves[i].is_inexact() ? top - window : rootMoves[i].score;
+                // The opponent's shallow view after our move, from their side:
+                // high while our deep score is also high means they are being
+                // led into a position they misjudge.
                 const Value  shallow = weak_after(rootPos, rootMoves[i].pv[0], knobs.depth);
-                const double trap    = double(rootMoves[i].score) + double(shallow);
-                const double val     = double(rootMoves[i].score) + knobs.trap / 100.0 * trap;
+                const double trap    = double(ours) + double(shallow);
+                const double val     = double(ours) + knobs.trap / 100.0 * trap;
 
                 if (!have || val > bestVal)
                 {
