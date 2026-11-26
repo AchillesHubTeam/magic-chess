@@ -2047,7 +2047,7 @@ Value Search::Worker::evaluate(const Position& pos) {
 // to see.
 Value Search::Worker::weak_search(Position& pos, int depth, Value alpha, Value beta) {
 
-    MoveList<LEGAL> ml(pos);
+    MoveList<ALL> ml(pos);
 
     if (!ml.size())
         return pos.checkers() ? mated_in(0) : VALUE_DRAW;
@@ -2074,10 +2074,14 @@ Value Search::Worker::weak_search(Position& pos, int depth, Value alpha, Value b
 
     for (usize i = 0; i < n; ++i)
     {
-        StateInfo st;
-        pos.do_move(moves[i].second, st);
+        // The accumulator has to follow the probe, exactly as Worker::do_move
+        // does it, or evaluate() would read a stale network input.
+        Dirties&  dirties = accumulatorStack.push(pos);
+        const Move m       = moves[i].second;
+        pos.do_move(m, pos.gives_check(m), dirties, &sharedHistory);
         const Value v = -weak_search(pos, depth - 1, -beta, -alpha);
-        pos.undo_move(moves[i].second);
+        pos.undo_move(m);
+        accumulatorStack.pop();
 
         best = std::max(best, v);
 
@@ -2095,10 +2099,11 @@ Value Search::Worker::weak_search(Position& pos, int depth, Value alpha, Value b
 // view, as seen by a player who searches only 'depth' plies.
 Value Search::Worker::weak_after(Position& pos, Move m, int depth) {
 
-    StateInfo st;
-    pos.do_move(m, st);
+    Dirties& dirties = accumulatorStack.push(pos);
+    pos.do_move(m, pos.gives_check(m), dirties, &sharedHistory);
     const Value v = weak_search(pos, std::max(1, depth - 1), -VALUE_INFINITE, VALUE_INFINITE);
     pos.undo_move(m);
+    accumulatorStack.pop();
 
     return v;
 }
