@@ -1,0 +1,15 @@
+{
+  "id": "qun1122/mc-probe",
+  "title": "mc-probe",
+  "code_file": "probe.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": false,
+  "dataset_sources": [
+    "qun1122/magic-chess-src"
+  ],
+  "kernel_sources": [],
+  "competition_sources": []
+}

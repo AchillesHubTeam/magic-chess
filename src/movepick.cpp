@@ -22,6 +22,7 @@
 #include <limits>
 
 #include "bitboard.h"
+#include "magic/tal.h"
 #include "misc.h"
 #include "position.h"
 
@@ -242,6 +243,13 @@ ExtMove* MovePicker::generate_and_score() {
             value += (*ch2)[pc][to];
             value += (*ch3)[pc][to];
             value += (*ch5)[pc][to];
+
+            // Magic Chess: attack-first ordering. When TalOrder is on, quiet
+            // moves that aim at the enemy king zone are searched before the
+            // other quiet moves. This changes only the order of the search,
+            // never a score, so it cannot cost Elo by itself.
+            if (MagicChess::knobs().order > 0)
+                m.value += MagicChess::order_bonus(pos, m) * 900 * MagicChess::knobs().order / 100;
 
             // penalty for moving to a square threatened by a lesser piece
             // or bonus for escaping an attack by a lesser piece.

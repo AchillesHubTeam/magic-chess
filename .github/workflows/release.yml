@@ -1,0 +1,209 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create (for example v1.0.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  NET_NAME: nn-1a298aa575a0.nnue
+  NET_SHA: 1a298aa575a085434d29027978dc36867fe9c5bcea9376654b7a8eba1e52dfc2
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86-64-avx2
+          - arch: x86-64-sse41-popcnt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Build with profile-guided optimisation
+        working-directory: src
+        run: make -j"$(nproc)" profile-build ARCH=${{ matrix.arch }} COMP=gcc
+
+      - name: Test the release binary
+        run: |
+          python3 tests/run_tests.py \
+            --engine src/magic-chess \
+            --net "src/$NET_NAME" \
+            --mates tests/mates.epd \
+            --slow \
+            --json-out "tests/results-${{ matrix.arch }}.json"
+
+      - name: Package
+        run: |
+          set -eu
+          stage="magic-chess-${ARCH}"
+          mkdir -p "$stage/docs" "$stage/licenses"
+          cp src/magic-chess "$stage/"
+          cp Copying.txt AUTHORS README.md "$stage/"
+          cp docs/*.md "$stage/docs/"
+          cp licenses/*.md "$stage/licenses/"
+          cp "tests/results-${{ matrix.arch }}.json" "$stage/docs/test-results.json"
+          tar -czf "$stage-linux.tar.gz" "$stage"
+          sha256sum "$stage-linux.tar.gz" > "$stage-linux.tar.gz.sha256"
+          ls -l "$stage-linux.tar.gz"
+        env:
+          ARCH: ${{ matrix.arch }}
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: |
+            magic-chess-*-linux.tar.gz
+            magic-chess-*-linux.tar.gz.sha256
+          if-no-files-found: error
+
+  windows:
+    name: windows-x86-64-avx2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the MinGW-w64 cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64 zip
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python3 scripts/fetch_nnue.py
+
+      - name: Cross-compile a static executable
+        working-directory: src
+        run: make -j"$(nproc)" build ARCH=x86-64-avx2 COMP=mingw EXE=magic-chess.exe
+
+      - name: Check that it is a standalone 64-bit Windows binary
+        run: |
+          set -eu
+          file src/magic-chess.exe | tee file.txt
+          grep -q "PE32+ executable" file.txt
+          grep -q "x86-64" file.txt
+          if x86_64-w64-mingw32-objdump -p src/magic-chess.exe | grep -q "DLL Name: libgcc"; then
+            echo "::error::the executable still depends on the MinGW runtime"
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          set -eu
+          stage="magic-chess-x86-64-avx2"
+          mkdir -p "$stage/docs" "$stage/licenses"
+          cp src/magic-chess.exe "$stage/"
+          cp Copying.txt AUTHORS README.md "$stage/"
+          cp docs/*.md "$stage/docs/"
+          cp licenses/*.md "$stage/licenses/"
+          zip -q -r "$stage-windows.zip" "$stage"
+          sha256sum "$stage-windows.zip" > "$stage-windows.zip.sha256"
+          ls -l "$stage-windows.zip"
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x86-64-avx2
+          path: |
+            magic-chess-*-windows.zip
+            magic-chess-*-windows.zip.sha256
+          if-no-files-found: error
+
+  windows-test:
+    name: windows-smoke-test
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-x86-64-avx2
+          path: dist
+
+      - name: Unpack
+        run: |
+          Expand-Archive dist/magic-chess-x86-64-avx2-windows.zip -DestinationPath dist/out -Force
+          Get-ChildItem dist/out
+
+      - name: Cache NNUE network
+        uses: actions/cache@v4
+        with:
+          path: src/${{ env.NET_NAME }}
+          key: nnue-windows-${{ env.NET_NAME }}
+
+      - name: Fetch and verify the Stockfish 19 network
+        run: python scripts/fetch_nnue.py
+
+      - name: Test the released executable on real Windows
+        shell: pwsh
+        run: |
+          python tests/run_tests.py --engine dist/out/magic-chess-x86-64-avx2/magic-chess.exe --net "src/$env:NET_NAME" --mates tests/mates.epd --slow
+
+  publish:
+    name: publish
+    needs: [linux, windows, windows-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Collect the checksums
+        run: |
+          set -eu
+          cd dist
+          ls -l
+          cat ./*.sha256 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -eu
+          printf "%s\n" \
+            "Magic Chess $TAG: an attacking, Tal-inspired UCI chess engine built on Stockfish 19." \
+            "" \
+            "* Linux and Windows x86-64 binaries (AVX2 and SSE4.1+POPCNT)." \
+            "* NNUE, embedded: $NET_NAME, SHA-256 $NET_SHA." \
+            "* GPL-3.0. See Copying.txt, AUTHORS and docs/ inside each archive." \
+            "* Every binary in this release passed the full test suite before packaging." \
+            > notes.txt
+          cat notes.txt
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --title "Magic Chess $TAG" --notes-file notes.txt
+          gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/*.sha256 dist/SHA256SUMS.txt --clobber

@@ -54,7 +54,7 @@ namespace fs = std::filesystem;
 namespace {
 
 // Version number or dev.
-constexpr std::string_view version = "dev";
+constexpr std::string_view version = "1.2";
 
 // Our fancy logging facility. The trick here is to replace cin.rdbuf() and
 // cout.rdbuf() with two Tie objects that tie cin and cout to a file stream. We
@@ -127,22 +127,21 @@ class Logger {
 }  // namespace
 
 
-// Returns the full name of the current Stockfish version.
+// Returns the full name of the current Magic Chess version.
 //
-// For local dev compiles we try to append the commit SHA and
-// commit date from git. If that fails only the local compilation
-// date is set and "nogit" is specified:
-//      Stockfish dev-YYYYMMDD-SHA
+// Magic Chess is built on the Stockfish master branch that ships the SFNNv19
+// network, and its own commit SHA and date are appended to the name so that
+// match results and benchmark numbers can always be traced back to an exact
+// source revision:
+//      Magic Chess 1.2-YYYYMMDD-SHA
 //      or
-//      Stockfish dev-YYYYMMDD-nogit
+//      Magic Chess 1.2-YYYYMMDD-nogit
 //
-// For releases (non-dev builds) we only include the version number:
-//      Stockfish version
+// "-m" marks a build from a working tree with uncommitted changes.
 std::string engine_version_info() {
     std::stringstream ss;
-    ss << "Stockfish " << version << std::setfill('0');
+    ss << "Magic Chess " << version << std::setfill('0');
 
-    if constexpr (version == "dev")
     {
         ss << "-";
 #ifdef GIT_DATE
@@ -176,7 +175,7 @@ std::string engine_version_info() {
 
 std::string engine_info(bool to_uci) {
     return engine_version_info() + (to_uci ? "\nid author " : " by ")
-         + "the Stockfish developers (see AUTHORS file)";
+         + "the Magic Chess developers, based on Stockfish by the Stockfish developers";
 }
 
 

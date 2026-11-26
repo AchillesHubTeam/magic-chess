@@ -18,6 +18,8 @@
 
 #include "engine.h"
 
+#include "magic/tal.h"
+
 #include <algorithm>
 #include <cassert>
 #include <filesystem>
@@ -135,6 +137,11 @@ Engine::Engine(std::optional<std::filesystem::path> path) :
           load_network(path_from_utf8(std::string(o)));
           return std::nullopt;
       }));
+
+    // Magic Chess: the Tal style layer options. TalFactor = 0 turns the whole
+    // style layer off, leaving the search and evaluation of Stockfish 19.
+    MagicChess::register_options(options);
+    MagicChess::refresh(options);
 
     threads.clear();
     threads.ensure_network_replicated();

@@ -1,13 +1,12 @@
 # Files from build
 **/*.o
 **/*.s
-src/**/.*.o.cmd
-src/**/.*.o.cmd.tmp
-src/.stockfish*.cmd
-src/.stockfish*.cmd.tmp
 src/.depend
 src/temp_builds
 src/universal/network_dump.inc
+.build_sha.txt
+.build_date.txt
+.build_diffindex.txt
 
 # Built binary
 src/stockfish*
@@ -21,3 +20,29 @@ tsan.supp
 __pycache__/
 tests/syzygy
 tests/bench_tmp.epd
+
+# Scratch: benchmark workspaces and downloaded showcase artifacts
+/_sc*/
+/_showcase*/
+/_mc_showcase/
+/.mcbench/
+**/.mcbench/
+showcase/
+lab.log
+prepare.log
+# Local scratch
+/.tmp_*
+/_win*/
+/_lab*/
+
+# Kaggle credentials and pipeline scratch
+/.kaggle/
+/kaggle/ds/
+/kaggle/out/
+/kaggle/data_kernel/
+/kaggle/train_kernel/
+/kaggle/gate_kernel/
+
+# Overnight pipeline logs
+/kaggle/pipeline.log
+/kaggle/train-watch.log

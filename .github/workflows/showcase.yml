@@ -1,0 +1,75 @@
+name: Showcase game
+
+# Plays a batch of games against Stockfish 19 with the same machinery the Kaggle
+# notebook uses, then picks the best Magic Chess win and exports it in formats
+# that can be pasted into chess.com.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: "Opening pairs (2 games each)"
+        required: false
+        default: "150"
+      nodes:
+        description: "Nodes per move"
+        required: false
+        default: "15000"
+      book:
+        description: "Opening book: 8moves, 8moves-pgn (games start at move 1), project"
+        required: false
+        default: "8moves"
+
+permissions:
+  contents: read
+
+jobs:
+  showcase:
+    name: showcase
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      WORK: ${{ github.workspace }}/.mcbench
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install python-chess
+        run: python -m pip install --quiet python-chess
+      - name: Cache the NNUE network
+        uses: actions/cache@v4
+        with:
+          path: .mcbench/stockfish19/src/nn-1a298aa575a0.nnue
+          key: nnue-nn-1a298aa575a0
+      - name: Play the games
+        run: |
+          set -euo pipefail
+          timeout --signal=INT 4500 python -u notebooks/mcbench.py all \
+            --pairs ${{ inputs.pairs }} --nodes ${{ inputs.nodes }} \
+            --book ${{ inputs.book }} \
+            --no-release-match --work "$WORK" 2>&1 | tee match.log
+      - name: Pick the best win
+        run: |
+          set -euo pipefail
+          python scripts/showcase.py "$WORK/mcbench/match-source.pgn" \
+            --magic MagicChess --out showcase 2>&1 | tee showcase.log
+      - name: Show the result
+        if: always()
+        run: |
+          cat showcase/best-game.md 2>/dev/null || true
+          cat showcase/key-positions.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: showcase
+          include-hidden-files: true
+          path: |
+            showcase/**
+            match.log
+            showcase.log
+            .mcbench/**/report.md
+            .mcbench/**/*.pgn
+          if-no-files-found: warn
