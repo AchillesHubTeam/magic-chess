@@ -56,3 +56,19 @@ pairing check passed.
 Generates the `.ipynb` from plain Python strings, so the notebook can be edited
 without fighting JSON escaping. Run `python notebooks/build_notebook.py` after
 changing it.
+## `nibbler-colab.ipynb`
+
+Builds this engine from GitHub inside Colab and exposes it as a UCI engine
+over HTTP, so a local GUI (Nibbler) can analyse through the `bore` tunnel.
+
+* asks for the GitHub token from the `GH_TOKEN` Colab secret or a prompt;
+* tries the `sfnnv19` branch first and falls back to `main` if the build fails;
+* detects AVX-512/AVX2 from `/proc/cpuinfo`, sizes `Threads` from the CPU
+  affinity and `Hash` from a third of the machine RAM;
+* starts one engine process behind `POST /uci` and `GET /read`, with a
+  blocking read, an automatic restart on a dead process and a watchdog;
+* opens the `bore` tunnel and prints the URL to paste into the local bridge.
+
+The matching local side lives in `bridge/bridge2.py` and
+`bridge/connect_stockfish.bat`: pure UCI passthrough, with the URL taken
+from `--url`, `MC_URL`, `bridge_url.txt` or the `DEFAULT_URL` constant.
