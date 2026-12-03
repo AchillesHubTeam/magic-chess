@@ -61,7 +61,7 @@ changing it.
 Builds this engine from GitHub inside Colab and exposes it as a UCI engine
 over HTTP, so a local GUI (Nibbler) can analyse through the `bore` tunnel.
 
-* asks for the GitHub token from the `GH_TOKEN` Colab secret or a prompt;
+* clones the public repository, no token needed;
 * tries the `sfnnv19` branch first and falls back to `main` if the build fails;
 * detects AVX-512/AVX2 from `/proc/cpuinfo`, sizes `Threads` from the CPU
   affinity and `Hash` from a third of the machine RAM;
