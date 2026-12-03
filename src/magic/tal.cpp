@@ -93,7 +93,7 @@ void analyse_pair(const Position& pos, Pressure out[COLOR_NB]) {
 
         // The king zone: the eight squares around the enemy king. Attacks on
         // these squares are what an attack is actually made of.
-        const Bitboard zone = attacks_bb<KING>(ksq);
+        const Bitboard zone = attacks_bb(KING, ksq);
 
         Pressure p;
 
@@ -130,9 +130,9 @@ void analyse_pair(const Position& pos, Pressure out[COLOR_NB]) {
         const Bitboard ourBQ = pos.pieces(us, BISHOP) | pos.pieces(us, QUEEN);
         const Bitboard theirPawns = pos.pieces(them, PAWN);
 
-        if (attacks_bb<ROOK>(ksq, occ) & ourRQ)
+        if (attacks_bb(ROOK, ksq, occ) & ourRQ)
             p.lines += 7;
-        if (attacks_bb<BISHOP>(ksq, occ) & ourBQ)
+        if (attacks_bb(BISHOP, ksq, occ) & ourBQ)
             p.lines += 6;
         if (!(file_bb(ksq) & theirPawns))
             p.lines += 5;  // the enemy king has no pawn of its own on its file
@@ -141,7 +141,7 @@ void analyse_pair(const Position& pos, Pressure out[COLOR_NB]) {
 
         // King exposure: how many flight squares does the enemy king still have
         // that we do not control?
-        const Bitboard kingMoves = attacks_bb<KING>(ksq, occ) & ~pos.pieces(them);
+        const Bitboard kingMoves = attacks_bb(KING, ksq, occ) & ~pos.pieces(them);
         const int      freeSq    = popcount(kingMoves & ~covered);
 
         if (freeSq == 0)
@@ -330,7 +330,7 @@ int order_bonus(const Position& pos, Move m) {
 
     const Color    us   = pos.side_to_move();
     const Square   ksq  = pos.square<KING>(~us);
-    const Bitboard zone = attacks_bb<KING>(ksq);
+    const Bitboard zone = attacks_bb(KING, ksq);
 
     const Bitboard hit = pt == PAWN
                        ? (us == WHITE ? pawn_attacks_bb<WHITE>(square_bb(to))
@@ -347,8 +347,7 @@ int move_style(Position& pos, Move m) {
 
     const Color us = pos.side_to_move();
 
-    StateInfo st;
-    pos.do_move(m, st);
+    pos.do_move(m);
 
     Pressure p[COLOR_NB];
     analyse_pair(pos, p);
