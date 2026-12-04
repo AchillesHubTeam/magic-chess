@@ -74,3 +74,12 @@ analyse through a tunnel.
 The matching local side lives in `bridge/bridge2.py` and
 `bridge/connect_stockfish.bat`: pure UCI passthrough, with the URL taken
 from `--url`, `MC_URL`, `bridge_url.txt` or the `DEFAULT_URL` constant.
+### Drive cache
+
+* mounts Google Drive once per session (first run asks for authorisation);
+* names each build `magic-chess-<commit>-<arch>` under
+  `MyDrive/MagicChess/bin`, so a new commit or a different CPU triggers a
+  rebuild and an unchanged one reuses the stored binary;
+* verifies a cached binary with `uci`/`isready` before trusting it and
+  rebuilds silently when the check fails;
+* keeps the four newest binaries and deletes the rest.
